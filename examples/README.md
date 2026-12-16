@@ -33,6 +33,13 @@ alpha makes the aggregate unavailable.
 
 ## HTTP demo
 
+For an automated end-to-end check, place the Orca plugin checkout next to
+this repository as `orca-omniquota`. After the seed step, run
+`sh examples/check-client.sh` with Node 24+ installed. Optionally pass the
+plugin directory as the first argument. The script starts a temporary server
+on loopback and exercises the plugin HTTP client and status formatter in
+Node for every profile. It does not install the plugin or launch Orca.
+
 Load the synthetic client keys and JSON selectors into the shell that will
 start OmniQuota. Use `examples/demo.yaml` as its configuration.
 
