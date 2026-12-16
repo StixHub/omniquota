@@ -1,0 +1,10 @@
+/omniquota
+/config.yaml
+.env
+.env.*
+*.env
+!examples/demo.env
+*.local.yaml
+*.test
+coverage.out
+.DS_Store

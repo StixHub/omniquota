@@ -1,0 +1,17 @@
+services:
+  omniquota:
+    build: .
+    ports:
+      - "127.0.0.1:${OMNIQUOTA_PORT:-28417}:28417"
+    env_file:
+      - ${OMNIQUOTA_ENV_FILE:-./examples/demo.env}
+    volumes:
+      - type: bind
+        source: ${OMNIQUOTA_CONFIG:-./docs/container.yaml}
+        target: /config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

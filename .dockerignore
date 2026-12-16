@@ -1,0 +1,8 @@
+**
+!go.mod
+!go.sum
+!cmd/omniquota/*.go
+!internal/*/*.go
+**/*_test.go
+!LICENSE
+!docs/licenses/*
