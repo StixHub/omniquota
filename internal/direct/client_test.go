@@ -228,6 +228,25 @@ func TestSafeErrors(t *testing.T) {
 	}
 }
 
+func TestAntigravityWireFormats(t *testing.T) {
+	for _, raw := range []string{
+		`{"buckets":[{"model":{"modelId":"gemini-4-carbon-high"},"remainingFraction":0.75,"resetTime":"2031-01-03T00:00:00Z"}]}`,
+		`{"buckets":[{"model":{"modelId":"gemini-4-carbon-high"},"remainingFraction":" 0.75 ","resetTime":"2031-01-03T00:00:00Z"}]}`,
+		`{"buckets":[{"model":{"model_id":"gemini-4-carbon-high"},"remaining_fraction":"0.75","reset_time":"2031-01-03T00:00:00Z"}]}`,
+	} {
+		b := batch{base: quota.Reading{Provider: "antigravity"}}
+		b.google([]byte(raw))
+		if len(b.rows) != 1 || b.rows[0].Scope != "gemini-4-carbon-high" || b.rows[0].Remaining == nil || *b.rows[0].Remaining != 75 || b.rows[0].Reset.Year() != 2031 {
+			t.Errorf("lost model reading for %s", raw)
+		}
+	}
+	b := batch{base: quota.Reading{Provider: "antigravity"}}
+	b.google([]byte(`{"quota_summary":{"groups":[{"buckets":[{"remaining_fraction":"NaN"},{"bucket_id":"internal","remaining_fraction":"0","window":"7d"}]}]}}`))
+	if len(b.rows) != 1 || b.rows[0].Remaining == nil || *b.rows[0].Remaining != 0 || b.rows[0].Seconds != 604800 || !strings.HasPrefix(b.rows[0].Scope, "pool-") {
+		t.Fatal("missing or malformed summary")
+	}
+}
+
 func TestUnknownValues(t *testing.T) {
 	b := batch{base: quota.Reading{Provider: "gemini"}}
 	b.google([]byte(`[

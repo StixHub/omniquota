@@ -3,7 +3,9 @@ package direct
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -226,12 +228,45 @@ func (b *batch) claude(raw []byte) {
 	}
 }
 
+type fractionValue float64
+
+// AI Code returns both JSON numbers and strings for the same measurement.
+func (v *fractionValue) UnmarshalJSON(raw []byte) error {
+	text := string(raw)
+	if len(raw) > 0 && raw[0] == '"' {
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return err
+		}
+	}
+	x, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+		return unavailable
+	}
+	*v = fractionValue(x)
+	return nil
+}
+
+type modelRef struct {
+	ID    string `json:"modelId"`
+	AltID string `json:"model_id"`
+}
+
+func (m modelRef) name() string {
+	if m.ID != "" {
+		return m.ID
+	}
+	return m.AltID
+}
+
 type bucket struct {
-	ModelID                     string
-	Model                       struct{ ModelID string }
+	modelRef
+	Model                       modelRef
 	BucketID, Window, ResetTime string
 	Disabled                    bool
-	RemainingFraction           *float64
+	RemainingFraction           *fractionValue
+	AltFraction                 *fractionValue `json:"remaining_fraction"`
+	AltReset                    string         `json:"reset_time"`
+	AltBucketID                 string         `json:"bucket_id"`
 }
 
 // A malformed bucket must not discard other model windows.
@@ -245,6 +280,15 @@ func (bs *buckets) UnmarshalJSON(raw []byte) error {
 	for _, entry := range entries {
 		var w *bucket
 		if json.Unmarshal(entry, &w) == nil && w != nil {
+			if w.RemainingFraction == nil {
+				w.RemainingFraction = w.AltFraction
+			}
+			if w.ResetTime == "" {
+				w.ResetTime = w.AltReset
+			}
+			if w.BucketID == "" {
+				w.BucketID = w.AltBucketID
+			}
 			*bs = append(*bs, *w)
 		}
 	}
@@ -260,6 +304,7 @@ func (b *batch) google(raw []byte) {
 		Buckets      buckets
 		Groups       []group
 		QuotaSummary struct{ Groups []group }
+		AltSummary   struct{ Groups []group } `json:"quota_summary"`
 	}
 	if json.Unmarshal(raw, &data) != nil {
 		if b.base.Provider != "gemini" || json.Unmarshal(raw, &data.Buckets) != nil {
@@ -267,9 +312,9 @@ func (b *batch) google(raw []byte) {
 		}
 	}
 	for _, w := range data.Buckets {
-		scope := strings.ToLower(w.ModelID)
+		scope := strings.ToLower(strings.TrimSpace(w.name()))
 		if b.base.Provider == "antigravity" {
-			scope = strings.ToLower(w.Model.ModelID)
+			scope = strings.ToLower(strings.TrimSpace(w.Model.name()))
 		}
 		if len(scope) <= 80 && modelName.MatchString(scope) {
 			b.fraction(scope, w)
@@ -279,6 +324,9 @@ func (b *batch) google(raw []byte) {
 		return
 	}
 	groups := data.QuotaSummary.Groups
+	if len(groups) == 0 {
+		groups = data.AltSummary.Groups
+	}
 	if len(groups) == 0 {
 		groups = data.Groups
 	}
@@ -300,7 +348,7 @@ func (b *batch) fraction(scope string, w bucket) {
 	}
 	var remaining *float64
 	if w.RemainingFraction != nil {
-		x := *w.RemainingFraction * 100
+		x := float64(*w.RemainingFraction) * 100
 		remaining = &x
 	}
 	reset, _ := time.Parse(time.RFC3339, w.ResetTime)

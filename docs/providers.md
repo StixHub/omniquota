@@ -89,7 +89,8 @@ entitlement, proxy deployment or provider login was tested.
   sublimits, depend on the upstream response. The adapter does not infer a
   fixed Gemini duration or turn credit balances into percentages.
 - Antigravity uses the [CLIProxyAPI AI Code SDK reader](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.20/sdk/auth/antigravity_models.go)
-  and its camelCase response format. Support for a given OAuth grant is
+  and accepts camelCase and snake_case fields with numeric or quoted
+  fractions. Support for a given OAuth grant is
   inferred. The adapter does not run the local Antigravity CLI, select a
   business endpoint or provision a quota project. Accounts requiring those
   steps may have no readings.
