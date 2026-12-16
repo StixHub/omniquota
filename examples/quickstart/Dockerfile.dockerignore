@@ -1,0 +1,9 @@
+**
+!go.mod
+!go.sum
+!internal/*/*.go
+**/*_test.go
+!examples/demo.yaml
+!examples/quickstart/main.go
+!LICENSE
+!docs/licenses/*

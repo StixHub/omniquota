@@ -16,7 +16,9 @@ import (
 	"omniquota/internal/quota"
 )
 
-const address = "127.0.0.1:28417"
+// The demo container overrides this at build time. Compose binds the
+// published port to the host's loopback interface in either case.
+var address = "127.0.0.1:28417"
 
 func main() {
 	handler, err := demo(context.Background())
@@ -27,7 +29,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Synthetic OmniQuota demo • http://%s\nQuota key: demo-only-aggregate-key (50%% weekly remaining)\nPress Ctrl+C to stop.\n", address)
+	fmt.Println("Synthetic OmniQuota demo • http://127.0.0.1:28417\nQuota key: demo-only-aggregate-key (50% weekly remaining)\nPress Ctrl+C to stop.")
 	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.Serve(listener))
 }

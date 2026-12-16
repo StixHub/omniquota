@@ -1,0 +1,11 @@
+name: omniquota-demo
+services:
+  demo:
+    build:
+      context: .
+      dockerfile: examples/quickstart/Dockerfile
+    ports:
+      - "127.0.0.1:28417:28417"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

@@ -31,3 +31,12 @@ jobs:
         run: |
           docker compose config --quiet
           docker build -t omniquota:ci .
+      - name: Smoke-test the Docker quickstart
+        if: runner.os == 'Linux'
+        run: |
+          trap 'docker compose -f compose.demo.yaml down' EXIT
+          docker compose -f compose.demo.yaml up -d --build
+          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS \
+            -H 'Authorization: Bearer demo-only-aggregate-key' \
+            http://127.0.0.1:28417/v1/quota |
+            jq -e '.mode == "aggregate" and (.items | length == 1) and .items[0].remaining_percent == 50'

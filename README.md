@@ -8,7 +8,13 @@ Give each teammate a view of subscription limits without handing out management 
 
 ## Try it on loopback
 
-From the repository root with Go 1.27.5, run one command.
+**Try it without an account.** From this repository's root, start the demo with Docker Compose.
+
+```sh
+docker compose -f compose.demo.yaml up --build
+```
+
+Or, if you have Go 1.27.5, run it directly.
 
 ```sh
 go run ./examples/quickstart
