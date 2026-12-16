@@ -53,7 +53,7 @@ func (c *Cache) refresh(ctx context.Context, fetch fetchFunc) {
 }
 
 // Keep a missing measurement only within its known cycle. A stale
-// measurement can be displayed individually but cannot enter a mean.
+// measurement can be displayed individually but cannot enter an aggregate.
 func retainMissing(rows, old []quota.Reading, now time.Time) []quota.Reading {
 	type window struct {
 		id, provider, scope string

@@ -1,0 +1,143 @@
+# Configure OmniQuota
+
+Keep the YAML file private and writable only by trusted operators. It controls
+where OmniQuota sends credentials and which accounts each reader can see.
+Set secrets and selectors in the server process environment. Keep them out of
+source control, command arguments, screenshots and request logs. Use HTTPS
+for remote clients through a trusted reverse proxy. The built-in listener
+serves plain HTTP on `127.0.0.1:28417` by default.
+
+## Start with CLIProxyAPI
+
+Set `OMNI_MANAGEMENT` to your management key in the server environment.
+Start a private `config.yaml` with these three settings.
+
+```yaml
+source_type: cliproxyapi
+source: https://proxy.example.invalid
+panel_key_env: OMNI_MANAGEMENT
+```
+
+Replace the example URL with your trusted CLIProxyAPI base URL. Use HTTPS
+outside loopback. Omit management and client endpoint suffixes, credentials,
+queries and fragments. Run discovery once from the repository root.
+
+```sh
+go run ./cmd/omniquota -config config.yaml -discover
+```
+
+Discovery prints an `accounts` mapping and exits. Each comment shows a
+suggested environment assignment for the opaque selector. Copy only the
+entries you want, and set each corresponding variable in the environment.
+A YAML comment cannot set an environment variable. You can rename the local
+account and its variable as long as their references agree. Verify the
+selector before sharing a profile. Opaque identifiers can still link records
+across runs. Discovery does not edit your file or grant access.
+
+For example, after selecting two Codex entries, set `BLUE_ID` and `GREEN_ID`
+to their respective selectors. Generate a separate high-entropy quota key
+for each client and set `TEAM_KEY` and `OWNER_KEY`. Append the following
+mapping to the original three settings, replacing any generated accounts block.
+
+```yaml
+accounts:
+  blue: {provider: codex, selector_env: BLUE_ID, alias: Blue, weight: 3}
+  green: {provider: codex, selector_env: GREEN_ID, alias: Green, weight: 1}
+profiles:
+  team:
+    mode: aggregate
+    method: weighted
+    accounts: [blue, green]
+    fields: [reset_at]
+  owner:
+    mode: aliases
+    accounts: [blue, green]
+    fields: [reset_at, plan]
+clients:
+  - {key_env: TEAM_KEY, profile: team}
+  - {key_env: OWNER_KEY, profile: owner}
+```
+
+For one account, omit green from both lists and remove its entry. Omit
+`method` and weights to use the default mean. Run the server with
+`go run ./cmd/omniquota -config config.yaml`. The first poll starts immediately.
+Polling checks the current inventory and requests readings only for configured
+targets. Newly discovered accounts stay outside existing profiles. Supported
+provider IDs are `codex`, `claude`, `gemini` and `antigravity`. See the
+[provider notes](providers.md) for limitations.
+
+## Keep an existing CPAMP setup
+
+Omit `source_type` or use `cpamp`. Set `source` to the CPAMP base URL and
+`panel_key_env` to the variable holding the panel key. CPAMP v1.14.12 supports
+Codex snapshots here. Each `selector_env` variable contains a JSON object,
+such as `{"auth_account_id_snapshot":"workspace","account_snapshot":"member@example.invalid"}`.
+Use a unique workspace and member pair. The adapter verifies the returned
+member identity on each poll. See the [complete demo](../examples/demo.yaml)
+and its [synthetic environment](../examples/demo.env).
+
+## Profiles and timing
+
+Use one YAML document with string scalars except for numeric account weights.
+Quote numeric-looking labels. Unknown fields, duplicate assignments, anchors,
+missing credentials and invalid references fail validation. Each profile must
+explicitly list distinct configured accounts. Fields default to an empty list.
+
+| Mode | Required display data | Optional fields |
+| --- | --- | --- |
+| aggregate | None | reset_at |
+| anonymous | Unique profile labels, e.g. `labels: {blue: A, green: B}` | reset_at |
+| aliases | Unique account aliases | reset_at, plan |
+| detailed | Unique account aliases | reset_at, plan, name, email, status |
+
+Clients see labels literally. Choose neutral labels for anonymous views.
+Set optional `name` and `email` on accounts. Aggregate profiles accept
+`method: mean`, `weighted`, `min` or `max`. The default mean needs a shared
+known plan for multiple accounts per provider. Weighted profiles require
+every member to have a finite weight from 0.000000001 through 1000000000.
+Use relative capacities in the same unit. The example assumes Blue has
+three times Green's capacity for each shared window. OmniQuota never infers
+capacity from a plan name or price. If that ratio varies across scopes, use
+individual readings or a minimum or maximum. See [API v1](api.md).
+
+Set top-level `refresh_interval` to the delay after each completed poll
+(default `1m`, minimum `1s`). Set `max_age` to a positive measurement age
+(default `15m`). A longer interval can leave readings stale between polls.
+
+## Optional CLIProxyAPI client authentication
+
+Dedicated quota keys are the default. To give **every valid proxy client**
+one shared aggregate view, add `cliproxyapi_client_profile: team` at the
+top level of a direct configuration. Choose a narrow aggregate profile.
+Even an aggregate can reveal an individual limit if only one member contributes.
+Never reuse a management or proxy key as a dedicated quota key.
+
+This option entrusts OmniQuota with credentials that may also authorize model
+usage. Enable it only when clients trust both servers. Dedicated keys match
+locally first. For other eligible Bearer tokens OmniQuota checks that an
+unauthenticated GET to the configured source's `/v1/models` returns 401,
+then requests the same endpoint with the supplied Bearer token. It requires a
+200 model list, follows no redirects and caches no approvals. It never requests
+a list of keys. The two requests share a four-second deadline. A proxy with
+open model listing or an incompatible response cannot authenticate clients.
+The first enabled authentication URL stays fixed for the process lifetime.
+
+## Reload safely
+
+Write a complete replacement file and rename it over the configured path.
+OmniQuota checks file contents every five seconds. On Unix, send SIGHUP to
+the server process to force an immediate reread. With containers, mount a
+directory if atomic replacements need to be visible inside the container.
+
+A valid reload swaps all profiles, credentials and polling state together.
+The new cache starts empty, so clients can briefly receive 503. Polls from
+the previous configuration cannot populate it. Remove a client entry to
+revoke its key or use `clients: []` to remove every dedicated client. Remove
+`cliproxyapi_client_profile` as well to disable proxy access. Removed dedicated
+keys stay excluded from proxy authentication until restart.
+
+An unreadable or invalid replacement leaves the previous policy active,
+including its keys. Check the log for a successful reload before relying on
+revocation. Restart for changes to `listen`, the pinned client authentication
+URL or inherited environment values. To rotate credentials without restarting,
+preload separate environment variables and switch the YAML references.

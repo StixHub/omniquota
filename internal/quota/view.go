@@ -7,12 +7,15 @@ import (
 	"time"
 )
 
-type Account struct{ ID, Provider, Alias, Label, Name, Email string }
+type Account struct {
+	ID, Provider, Alias, Label, Name, Email string
+	Weight                                  float64
+}
 type Profile struct {
-	Mode     string
-	Fields   []string
-	Accounts []Account
-	MaxAge   time.Duration
+	Mode, Method string
+	Fields       []string
+	Accounts     []Account
+	MaxAge       time.Duration
 }
 type Response struct {
 	Version int    `json:"version"`
@@ -97,7 +100,7 @@ func View(p Profile, rows []Reading, now time.Time) Response {
 	return out
 }
 func (item *Item) observe(r Reading, now time.Time, age time.Duration) {
-	if r.Remaining == nil || r.Observed.IsZero() || r.Observed.After(now.Add(time.Minute)) || (!r.Reset.IsZero() && !r.Reset.After(now)) {
+	if r.Remaining == nil || math.IsNaN(*r.Remaining) || *r.Remaining < 0 || *r.Remaining > 100 || r.Observed.IsZero() || r.Observed.After(now.Add(time.Minute)) || (!r.Reset.IsZero() && !r.Reset.After(now)) {
 		return
 	}
 	item.Remaining = r.Remaining
@@ -113,17 +116,21 @@ func (item *Item) observe(r Reading, now time.Time, age time.Duration) {
 }
 
 func aggregate(p Profile, rows []Reading, now time.Time) []Item {
-	providers := map[string]map[string]bool{}
+	method := p.Method
+	if method == "" {
+		method = "mean"
+	}
+	providers := map[string]map[string]float64{}
 	for _, a := range p.Accounts {
 		if providers[a.Provider] == nil {
-			providers[a.Provider] = map[string]bool{}
+			providers[a.Provider] = map[string]float64{}
 		}
-		providers[a.Provider][a.ID] = true
+		providers[a.Provider][a.ID] = a.Weight
 	}
 	groups := map[group][]Reading{}
 	found := map[string]bool{}
 	for _, r := range rows {
-		if providers[r.Provider][r.ID] {
+		if _, ok := providers[r.Provider][r.ID]; ok {
 			k := group{r.Provider, r.Scope, r.Seconds}
 			groups[k] = append(groups[k], r)
 			found[r.Provider] = true
@@ -136,18 +143,37 @@ func aggregate(p Profile, rows []Reading, now time.Time) []Item {
 	}
 	result := []Item{}
 	for k, rs := range groups {
-		item := Item{Provider: k.provider, Scope: k.scope, Seconds: k.seconds, Method: "mean", State: "unavailable"}
+		item := Item{Provider: k.provider, Scope: k.scope, Seconds: k.seconds, Method: method, State: "unavailable"}
 		seen := map[string]bool{}
-		var sum float64
+		var sum, total float64
 		allReset := true
-		for _, r := range rs {
+		for i, r := range rs {
 			v := Item{}
 			v.observe(r, now, p.MaxAge)
-			if seen[r.ID] || v.State != "fresh" || v.Plan != rs[0].Plan || (len(rs) > 1 && v.Plan == "") {
+			if seen[r.ID] || v.State != "fresh" || (method == "mean" && len(rs) > 1 && (v.Plan == "" || v.Plan != rs[0].Plan)) {
 				break
 			}
+			value := *v.Remaining
+			switch method {
+			case "mean":
+				sum += value
+				total++
+			case "weighted":
+				w := providers[k.provider][r.ID]
+				if !(w > 0) || math.IsInf(w, 0) {
+					continue
+				}
+				sum += value * w
+				total += w
+			case "min", "max":
+				if i == 0 || method == "min" && value < sum || method == "max" && value > sum {
+					sum = value
+				}
+				total = 1
+			default:
+				continue
+			}
 			seen[r.ID] = true
-			sum += *v.Remaining
 			if item.Observed == nil || v.Observed.Before(*item.Observed) {
 				item.Observed = v.Observed
 			}
@@ -158,7 +184,7 @@ func aggregate(p Profile, rows []Reading, now time.Time) []Item {
 			}
 		}
 		if len(rs) > 0 && len(rs) == len(providers[k.provider]) && len(seen) == len(rs) {
-			x := math.Round(100*sum/float64(len(rs))) / 100
+			x := math.Round(100*sum/total) / 100
 			item.Remaining = &x
 			item.State = "fresh"
 			if !allReset || !slices.Contains(p.Fields, "reset_at") {

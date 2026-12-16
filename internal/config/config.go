@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -20,7 +21,12 @@ import (
 	"omniquota/internal/quota"
 )
 
+type DirectTarget struct{ ID, Provider, Selector string }
+
 type Config struct {
+	SourceType               string
+	DirectTargets            []DirectTarget
+	ClientProfile            *quota.Profile
 	Listen, Source, PanelKey string
 	RefreshInterval          time.Duration
 	Targets                  []cpamp.Target
@@ -29,15 +35,19 @@ type Config struct {
 
 type account struct {
 	Provider, Alias, Name, Email string
+	Weight                       string
+	capacity                     float64
 	SelectorEnv                  string `yaml:"selector_env"`
 }
 type profile struct {
-	Mode             string
+	Mode, Method     string
 	Fields, Accounts []string
 	Labels           map[string]string
 }
 type file struct {
 	Listen, Source string
+	SourceType     string        `yaml:"source_type"`
+	ClientProfile  string        `yaml:"cliproxyapi_client_profile"`
 	PanelEnv       string        `yaml:"panel_key_env"`
 	Interval       time.Duration `yaml:"refresh_interval"`
 	MaxAge         time.Duration `yaml:"max_age"`
@@ -60,25 +70,36 @@ func env(name string) string {
 }
 
 // Reject YAML constructs that bypass field checks or silently coerce to strings.
-func plain(n *yaml.Node) bool {
+func plain(n *yaml.Node, path ...string) bool {
+	if len(path) == 3 && path[0] == "accounts" && path[2] == "weight" && (n.ShortTag() == "!!int" || n.ShortTag() == "!!float") && n.Anchor == "" {
+		return true
+	}
 	if n.Anchor != "" || n.Kind == yaml.AliasNode || (n.Kind == yaml.ScalarNode && n.ShortTag() != "!!str") {
 		return false
 	}
-	for _, child := range n.Content {
-		if !plain(child) {
+	for i, child := range n.Content {
+		next := path
+		if n.Kind == yaml.MappingNode && i%2 == 1 {
+			next = append(path, n.Content[i-1].Value)
+		}
+		if !plain(child, next...) {
 			return false
 		}
 	}
 	return true
 }
 
-func Load(data []byte) (*Config, error) {
+func Load(data []byte) (*Config, error) { return load(data, false) }
+
+// Discovery needs only the source and its management credential.
+func Discovery(data []byte) (*Config, error) { return load(data, true) }
+func load(data []byte, discovery bool) (*Config, error) {
 	var doc yaml.Node
 	d := yaml.NewDecoder(bytes.NewReader(data))
 	if d.Decode(&doc) != nil || !plain(&doc) || d.Decode(&yaml.Node{}) != io.EOF {
-		return nil, errors.New("expected one YAML document with string scalars")
+		return nil, errors.New("expected one YAML document with string scalars except for account weights")
 	}
-	f := file{Listen: "127.0.0.1:28417", Interval: time.Minute, MaxAge: 15 * time.Minute}
+	f := file{SourceType: "cpamp", Listen: "127.0.0.1:28417", Interval: time.Minute, MaxAge: 15 * time.Minute}
 	d = yaml.NewDecoder(bytes.NewReader(data))
 	d.KnownFields(true)
 	if d.Decode(&f) != nil {
@@ -90,22 +111,62 @@ func Load(data []byte) (*Config, error) {
 		return nil, errors.New("invalid listen address")
 	}
 	u, err := url.Parse(f.Source)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(f.Source, "#") || u.Opaque != "" || u.Hostname() != strings.TrimSpace(u.Hostname()) {
 		return nil, errors.New("invalid source URL")
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return nil, errors.New("invalid source port")
+		}
 	}
 	if f.Interval < time.Second || f.MaxAge <= 0 {
 		return nil, errors.New("invalid refresh_interval or max_age")
 	}
-	c := &Config{Listen: f.Listen, Source: f.Source, PanelKey: env(f.PanelEnv), RefreshInterval: f.Interval, Clients: map[[32]byte]quota.Profile{}}
+	if f.SourceType != "cpamp" && f.SourceType != "cliproxyapi" {
+		return nil, errors.New("invalid source_type")
+	}
+	if f.SourceType == "cliproxyapi" && u.Scheme != "https" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return nil, errors.New("direct sources require HTTPS outside loopback")
+	}
+	c := &Config{SourceType: f.SourceType, Listen: f.Listen, Source: f.Source, PanelKey: env(f.PanelEnv), RefreshInterval: f.Interval, Clients: map[[32]byte]quota.Profile{}}
 	if !token.MatchString(c.PanelKey) {
 		return nil, errors.New("missing or invalid panel key")
 	}
-	if len(f.Accounts) == 0 || len(f.Profiles) == 0 || len(f.Clients) == 0 {
+	if discovery {
+		if f.SourceType != "cliproxyapi" {
+			return nil, errors.New("discovery requires source_type cliproxyapi")
+		}
+		return c, nil
+	}
+	if len(f.Accounts) == 0 || len(f.Profiles) == 0 || (f.Clients == nil && f.ClientProfile == "") {
 		return nil, errors.New("accounts, profiles and clients are required")
 	}
 	seen := map[string]bool{}
 	for id, a := range f.Accounts {
-		selector := parseSelector(env(a.SelectorEnv))
+		if a.Weight != "" {
+			w, err := strconv.ParseFloat(a.Weight, 64)
+			if err != nil || math.IsNaN(w) || w < 1e-9 || w > 1e9 {
+				return nil, errors.New("invalid account weight")
+			}
+			a.capacity = w
+			f.Accounts[id] = a
+		}
+		raw := env(a.SelectorEnv)
+		if f.SourceType == "cliproxyapi" {
+			switch a.Provider {
+			case "codex", "claude", "gemini", "antigravity":
+			default:
+				return nil, errors.New("invalid direct provider")
+			}
+			if strings.TrimSpace(id) == "" || !token.MatchString(raw) || seen[raw] || raw == c.PanelKey {
+				return nil, errors.New("invalid or duplicate direct selector")
+			}
+			seen[raw] = true
+			c.DirectTargets = append(c.DirectTargets, DirectTarget{id, a.Provider, raw})
+			continue
+		}
+		selector := parseSelector(raw)
 		if strings.TrimSpace(id) == "" || a.Provider != "codex" || selector == nil {
 			return nil, errors.New("invalid account or selector")
 		}
@@ -124,12 +185,19 @@ func Load(data []byte) (*Config, error) {
 		}
 		policies[id] = policy
 	}
+	if f.ClientProfile != "" {
+		profile, ok := policies[f.ClientProfile]
+		if f.SourceType != "cliproxyapi" || !ok || profile.Mode != "aggregate" {
+			return nil, errors.New("CLIProxyAPI client authentication requires a direct aggregate profile")
+		}
+		c.ClientProfile = &profile
+	}
 	for _, client := range f.Clients {
 		key := env(client.KeyEnv)
 		hash := sha256.Sum256([]byte(key))
 		policy, ok := policies[client.Profile]
 		_, duplicate := c.Clients[hash]
-		if !ok || !token.MatchString(key) || key == c.PanelKey || duplicate {
+		if !ok || !token.MatchString(key) || key == c.PanelKey || duplicate || seen[key] {
 			return nil, errors.New("invalid client profile, missing or reused key")
 		}
 		c.Clients[hash] = policy
@@ -138,7 +206,15 @@ func Load(data []byte) (*Config, error) {
 }
 
 func (f file) policy(s profile) (quota.Profile, bool) {
-	p := quota.Profile{Mode: s.Mode, Fields: s.Fields, MaxAge: f.MaxAge}
+	p := quota.Profile{Method: s.Method, Mode: s.Mode, Fields: s.Fields, MaxAge: f.MaxAge}
+	if s.Mode != "aggregate" && s.Method != "" {
+		return p, false
+	}
+	switch s.Method {
+	case "", "mean", "weighted", "min", "max":
+	default:
+		return p, false
+	}
 	allowed := map[string]bool{"reset_at": true}
 	switch s.Mode {
 	case "aggregate", "anonymous":
@@ -181,7 +257,10 @@ func (f file) policy(s profile) (quota.Profile, bool) {
 			}
 			labels[label] = true
 		}
-		p.Accounts = append(p.Accounts, quota.Account{ID: id, Provider: a.Provider, Alias: a.Alias, Label: s.Labels[id], Name: a.Name, Email: a.Email})
+		if s.Method == "weighted" && a.capacity <= 0 {
+			return p, false
+		}
+		p.Accounts = append(p.Accounts, quota.Account{Weight: a.capacity, ID: id, Provider: a.Provider, Alias: a.Alias, Label: s.Labels[id], Name: a.Name, Email: a.Email})
 	}
 	return p, len(p.Accounts) > 0
 }
