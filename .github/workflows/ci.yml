@@ -40,3 +40,23 @@ jobs:
             -H 'Authorization: Bearer demo-only-aggregate-key' \
             http://127.0.0.1:28417/v1/quota |
             jq -e '.mode == "aggregate" and (.items | length == 1) and .items[0].remaining_percent == 50'
+      - name: Install against a local CLIProxyAPI fixture
+        if: runner.os == 'Linux'
+        run: |
+          python3 examples/test-install.py &
+          fixture=$!
+          trap 'kill "$fixture" || true; if test -f .omniquota/compose.yaml; then bash setup.sh stop; fi' EXIT
+          url=http://127.0.0.1:38917
+          printf '%s\nsynthetic-management\n\n' "$url" | bash setup.sh > "$RUNNER_TEMP/installer.log"
+          grep -q 'Fresh quota received' "$RUNNER_TEMP/installer.log"
+          if grep -q synthetic-management "$RUNNER_TEMP/installer.log"; then exit 1; fi
+          test "$(stat -c %a .omniquota/server.env)" = 600
+          key=$(bash setup.sh key)
+          test "${#key}" = 64
+          bash setup.sh
+          test "$key" = "$(bash setup.sh key)"
+          bash setup.sh stop
+          mv .omniquota "$RUNNER_TEMP/first-install"
+          printf '%s/many\nsynthetic-management\n2\n2\n' "$url" | bash setup.sh
+          curl -fsS --retry 5 --retry-delay 1 -H 'Authorization: Bearer synthetic-client' http://127.0.0.1:28417/v1/quota |
+            jq -e '.mode == "aggregate" and .items[0].remaining_percent == 73'

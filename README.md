@@ -9,6 +9,27 @@ If three people share one Codex subscription with 73% left this week, all three 
 - **Using someone else’s proxy?** Ask the operator for the OmniQuota URL and a supported key. [Install the Orca plugin](https://github.com/StixHub/omniquota-orca#install-from-a-local-folder). You can skip the server setup.
 - **Running CLIProxyAPI?** Install OmniQuota once on a host that can reach the private management API. Your existing model requests continue going directly to CLIProxyAPI.
 
+## Connect CLIProxyAPI
+
+On the machine running CLIProxyAPI, use Bash, curl and Docker with the Compose plugin.
+The installer builds from source. You do not need Go, a separate manager or a YAML editor.
+
+```sh
+git clone https://github.com/StixHub/omniquota.git
+cd omniquota
+bash setup.sh
+```
+
+1. Press **Enter** for `http://127.0.0.1:8317` or enter the private HTTPS base URL of your proxy.
+2. Enter the CLIProxyAPI management key at the hidden prompt. A single supported subscription is selected automatically. If several appear, choose one by number.
+3. Press **Enter** to generate a dedicated quota key, or choose **2** to share the same aggregate with **every valid CLIProxyAPI client**.
+
+In [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca), enter `http://127.0.0.1:28417` on the same host. Run `bash setup.sh key` in a private terminal to see the generated key. For option 2, use your existing proxy client key instead. Keep the management key on the server.
+
+**Linux** supports the local setup with host networking. On **Docker Desktop**, enable host networking for a loopback proxy or use a private HTTPS source. For remote readers, put `/v1/quota` behind a trusted HTTPS reverse proxy and share its base URL.
+
+[Manage your installation](docs/configuration.md#manage-a-quick-install) · [Multiple accounts and profiles](docs/configuration.md#start-with-cliproxyapi) · [Manual setup with Go](docs/configuration.md#manual-setup-with-go)
+
 ## How it works
 
 OmniQuota polls selected OAuth accounts through CLIProxyAPI, caches the latest measurements in memory and serves `GET /v1/quota`. The management key stays on the server. You decide what each reader sees.
@@ -21,47 +42,6 @@ OmniQuota polls selected OAuth accounts through CLIProxyAPI, caches the latest m
 | Detailed | Aliases and any explicitly enabled fields such as name, email or plan. |
 
 [Codex, Claude, Gemini and Antigravity](docs/providers.md) expose different limits. For existing CPA Manager Plus installations, [CPAMP mode](docs/configuration.md#keep-an-existing-cpamp-setup) reads Codex snapshots. Direct mode works without a manager.
-
-## Connect CLIProxyAPI
-
-This example shares one Codex account. Use Go 1.27.5 from the repository root or follow the [Docker Compose instructions](docs/configuration.md#run-direct-mode-with-docker-compose).
-
-### 1. Find the account
-
-Copy the [starter configuration](docs/cliproxyapi.yaml) into a new installation. Keep your existing config if you already have one.
-
-```sh
-cp -n docs/cliproxyapi.yaml config.yaml
-```
-
-Set `source` to your CLIProxyAPI base URL. The example uses `http://127.0.0.1:8317` on the same host. Use private HTTPS elsewhere. Omit endpoint suffixes such as `/v1` or `/v8/management`.
-
-Provide the CLIProxyAPI management key as `OMNI_MANAGEMENT` through your service environment or secret manager. Then run discovery.
-
-```sh
-go run ./cmd/omniquota -config config.yaml -discover
-```
-
-Find the intended Codex entry in the output. Set `PRIMARY_ID` in the same environment to the selector value printed in its comment, without the surrounding quotes. Discovery only lists candidates. Verify the selection before sharing access.
-
-### 2. Choose who can read the quota
-
-- **Dedicated quota key** — Keep the sample as written. Set `QUOTA_KEY` to a new random secret and give it to the intended reader. Use [separate profiles](docs/configuration.md#start-with-cliproxyapi) for different audiences.
-- **Existing CLIProxyAPI keys** — Replace the entire `clients` block with the single top-level line below. No separate quota key is required. **Every valid proxy client** gets the same aggregate view. Use this only when clients trust OmniQuota with their proxy keys. [How validation works](docs/configuration.md#optional-cliproxyapi-client-authentication).
-
-```yaml
-cliproxyapi_client_profile: shared
-```
-
-### 3. Start the server and connect Orca
-
-```sh
-go run ./cmd/omniquota -config config.yaml
-```
-
-In **OmniQuota for Orca**, enter `http://127.0.0.1:28417` if Orca runs on the same machine, supply the key from step 2 and choose **Connect**. For remote users, expose only the quota endpoint through a trusted HTTPS reverse proxy and share its base URL. Keep the management API private.
-
-The first poll starts immediately. A weekly window with `remaining_percent: 73` appears as **73% left** or **27% used**. Zero means exhausted. A missing measurement appears as **N/A**. See the [API reference](docs/api.md) for reset times and stale readings.
 
 ## Troubleshooting
 

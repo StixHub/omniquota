@@ -9,3 +9,5 @@
 coverage.out
 .DS_Store
 /dist/
+/.omniquota/
+/.omniquota.setup.*/

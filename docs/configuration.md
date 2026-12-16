@@ -151,7 +151,7 @@ Keep both overrides below in the same shell for this installation.
 1. Copy the [direct template](cliproxyapi.yaml) to a new `config.yaml`.
    Set `source` to a private HTTPS base URL reachable from the container.
    Container loopback points back to the container itself. If CLIProxyAPI
-   only listens on host loopback, use the [host setup](../README.md#connect-cliproxyapi).
+   only listens on host loopback, use the [host setup](#manual-setup-with-go).
 2. Add `listen: 0.0.0.0:28417` at the top level. Compose publishes the
    port only on the host's loopback interface. The container runs as UID
    65532 and needs read access to the YAML file.
@@ -167,7 +167,7 @@ docker compose run --rm omniquota -config /config.yaml -discover
 ```
 
 Set `PRIMARY_ID` in `quota.env` to the chosen Codex selector. Add a dedicated
-`QUOTA_KEY` or [enable existing client keys](../README.md#2-choose-who-can-read-the-quota).
+`QUOTA_KEY` or [enable existing client keys](#2-choose-who-can-read-the-quota).
 Use the same environment file and YAML overrides whenever you recreate the service.
 
 ```sh
@@ -175,6 +175,80 @@ docker compose up -d omniquota
 docker compose logs omniquota
 ```
 
-[Connect Orca](../README.md#3-start-the-server-and-connect-orca) to the host's
+[Connect Orca](#3-start-the-server-and-connect-orca) to the host's
 quota endpoint. Recreate the container after changing environment values.
 Run `docker compose down` with the same overrides to stop this setup.
+
+
+## Manage a quick install
+
+[Run the installer](../README.md#connect-cliproxyapi) from a trusted checkout on the Docker host. Use a current Docker Compose plugin with `up --wait` and `--wait-timeout`. The first run builds a local image, discovers accounts and saves one fixed selector. Later runs reuse it even if the proxy adds or reorders accounts. If several accounts use the same provider, match the displayed selector prefix against a known discovery result or cancel and use the manual setup.
+
+| Command from the repository root | Result |
+| --- | --- |
+| `bash setup.sh` | Install or restart the saved configuration |
+| `bash setup.sh key` | Print only the dedicated quota key to your terminal |
+| `bash setup.sh logs` | Show recent service logs |
+| `bash setup.sh stop` | Stop and remove the container while keeping settings |
+| `docker compose -f .omniquota/compose.yaml up -d --build` | Rebuild after pulling changes |
+
+The installer creates a separate Compose project named `omniquota-quick`.
+Its private `.omniquota/` folder holds the Compose file, `config.yaml` and
+`server.env`. The environment file contains the management key, selector
+and any generated client key in plaintext with owner-only permissions.
+Keep the folder private. Docker administrators can see container environment
+values. Avoid sharing Compose configuration output. Use the generated Compose
+file for this installation. The root Compose file serves the older CPAMP setup.
+
+The local source option shares the host network namespace and binds OmniQuota
+to loopback. The HTTPS option uses a separate container network with the port
+published on host loopback. The default check verifies a fresh quota response.
+For proxy client access, setup checks that the endpoint requires authentication.
+Confirm the actual reading in Orca. The installer never asks for a proxy client key.
+
+To switch accounts or access modes, stop the service, move `.omniquota/`
+to a private location outside the repository and rerun setup. For advanced
+profiles, edit the saved config and environment file, then recreate the service.
+The installer checks the original single-account profile. Use Compose directly
+after customizing the profile or listener.
+
+## Manual setup with Go
+
+Use Go 1.27.5 from the repository root. This example shares one Codex account.
+
+### 1. Find the account
+
+Copy the [starter configuration](cliproxyapi.yaml) into a new installation. Keep your existing config if you already have one.
+
+```sh
+cp -n docs/cliproxyapi.yaml config.yaml
+```
+
+Set `source` to your CLIProxyAPI base URL. The example uses `http://127.0.0.1:8317` on the same host. Use private HTTPS elsewhere. Omit endpoint suffixes such as `/v1` or `/v8/management`.
+
+Provide the CLIProxyAPI management key as `OMNI_MANAGEMENT` through your service environment or secret manager. Then run discovery.
+
+```sh
+go run ./cmd/omniquota -config config.yaml -discover
+```
+
+Find the intended Codex entry in the output. Set `PRIMARY_ID` in the same environment to the selector value printed in its comment, without the surrounding quotes. Discovery only lists candidates. Verify the selection before sharing access.
+
+### 2. Choose who can read the quota
+
+- **Dedicated quota key** — Keep the sample as written. Set `QUOTA_KEY` to a new random secret and give it to the intended reader. Use [separate profiles](configuration.md#start-with-cliproxyapi) for different audiences.
+- **Existing CLIProxyAPI keys** — Replace the entire `clients` block with the single top-level line below. No separate quota key is required. **Every valid proxy client** gets the same aggregate view. Use this only when clients trust OmniQuota with their proxy keys. [How validation works](configuration.md#optional-cliproxyapi-client-authentication).
+
+```yaml
+cliproxyapi_client_profile: shared
+```
+
+### 3. Start the server and connect Orca
+
+```sh
+go run ./cmd/omniquota -config config.yaml
+```
+
+In **OmniQuota for Orca**, enter `http://127.0.0.1:28417` if Orca runs on the same machine, supply the key from step 2 and choose **Connect**. For remote users, expose only the quota endpoint through a trusted HTTPS reverse proxy and share its base URL. Keep the management API private.
+
+The first poll starts immediately. A weekly window with `remaining_percent: 73` appears as **73% left** or **27% used**. Zero means exhausted. A missing measurement appears as **N/A**. See the [API reference](api.md) for reset times and stale readings.
