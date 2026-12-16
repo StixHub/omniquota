@@ -20,7 +20,7 @@ Or, if you have Go 1.27.5, run it directly.
 go run ./examples/quickstart
 ```
 
-Open **OmniQuota** in the companion `orca-omniquota` plugin. Enter `http://127.0.0.1:28417` and `demo-only-aggregate-key`, then choose **Connect**. Or use a second terminal.
+Open **OmniQuota** in the companion [OmniQuota for Orca](https://github.com/StixHub/orca-omniquota) plugin. Enter `http://127.0.0.1:28417` and `demo-only-aggregate-key`, then choose **Connect**. Or use a second terminal.
 
 ```sh
 curl -fsS --retry 2 -H 'Authorization: Bearer demo-only-aggregate-key' http://127.0.0.1:28417/v1/quota
@@ -86,4 +86,4 @@ Check the API before running the last command. Compose publishes only on host lo
 
 Run `go test ./...` and `go vet ./...`. CI runs portable tests on Linux, macOS and Windows, with formatting, module, race, Compose and image checks on Linux. The [CPAMP integration test](examples/README.md) is opt-in. The default suite needs no provider account.
 
-[MIT license](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)

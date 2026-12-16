@@ -77,9 +77,17 @@ See [API v1](api.md) for display and aggregation rules.
 
 ## Verification and limits
 
-The local tests in `internal/direct` use synthetic management and upstream
-responses. Run `go test -race ./internal/direct`. No live account, provider
-entitlement, proxy deployment or provider login was tested.
+| Source | Verification | Setup notes |
+| --- | --- | --- |
+| Codex via CLIProxyAPI v8.1.20 | Live weekly quota and proxy client authentication | Select the OAuth account returned by discovery. |
+| Codex via CPA Manager Plus v1.14.12 | Live snapshot and local integration tests | Match the workspace and member. |
+| Claude | Response fixtures | Subscriptions can expose different weekly sublimits. |
+| Gemini | Response fixtures | Include a project ID in the credential. |
+| Antigravity | Response fixtures | Use the personal AI Code endpoint. |
+
+Run `go test -race ./internal/direct` to exercise the provider fixtures.
+For a new account, compare one individual reading and its reset with the
+provider dashboard before including that account in an aggregate.
 
 - The v8.1.20 route table and management handlers establish the inventory,
   relay and token substitution contracts. Home mode disables local management.
