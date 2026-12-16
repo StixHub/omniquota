@@ -106,7 +106,7 @@ YAML
     read -r -p 'Which account should readers see? Enter its number: ' number
     [[ $number =~ ^[1-9][0-9]{0,7}$ ]] && ((number <= count)) || fail 'Invalid account number.'
   fi
-  printf '1. Generate a dedicated quota key (default)\n2. Share this aggregate with EVERY valid CLIProxyAPI client\n'
+  printf '1. Use existing CLIProxyAPI keys (default). EVERY valid proxy client can see this quota and reset time.\n2. Generate a dedicated quota key for selected readers only.\n'
   read -r -p 'Access [1]: ' access
   printf 'PRIMARY_ID=%s\n' "${selectors[$number]}" >> "$dir/server.env"
   cat >> "$dir/config.yaml" <<YAML
@@ -116,12 +116,12 @@ profiles:
   shared: {mode: aggregate, accounts: [primary], fields: [reset_at]}
 YAML
   case ${access:-1} in
-    1)
+    1) printf 'cliproxyapi_client_profile: shared\n' >> "$dir/config.yaml" ;;
+    2)
       key=$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')
       [[ ${#key} == 64 ]] || fail 'Could not generate the quota key.'
       printf 'QUOTA_KEY=%s\n' "$key" >> "$dir/server.env"
       printf 'clients:\n  - {key_env: QUOTA_KEY, profile: shared}\n' >> "$dir/config.yaml" ;;
-    2) printf 'cliproxyapi_client_profile: shared\n' >> "$dir/config.yaml" ;;
     *) fail 'Choose 1 or 2.' ;;
   esac
   [[ ! -e .omniquota ]] || fail 'Another setup already exists.'

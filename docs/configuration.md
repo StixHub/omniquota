@@ -106,7 +106,7 @@ Set top-level `refresh_interval` to the delay after each completed poll
 
 ## Optional CLIProxyAPI client authentication
 
-Dedicated quota keys are the default. To give **every valid proxy client**
+The installer offers existing proxy keys first. Manual YAML configurations require explicit opt-in. To give **every valid proxy client**
 one shared aggregate view, add `cliproxyapi_client_profile: team` at the
 top level of a direct configuration. Choose a narrow aggregate profile.
 Even an aggregate can reveal an individual limit if only one member contributes.
@@ -202,8 +202,8 @@ file for this installation. The root Compose file serves the older CPAMP setup.
 
 The local source option shares the host network namespace and binds OmniQuota
 to loopback. The HTTPS option uses a separate container network with the port
-published on host loopback. The default check verifies a fresh quota response.
-For proxy client access, setup checks that the endpoint requires authentication.
+published on host loopback. With a dedicated key, setup verifies a fresh quota response.
+For the default proxy client access, setup checks that the endpoint requires authentication.
 Confirm the actual reading in Orca. The installer never asks for a proxy client key.
 
 To switch accounts or access modes, stop the service, move `.omniquota/`

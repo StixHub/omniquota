@@ -11,20 +11,20 @@ If three people share one Codex subscription with 73% left this week, all three 
 
 ## Connect CLIProxyAPI
 
-On the machine running CLIProxyAPI, use Bash, curl and Docker with the Compose plugin.
+On the machine running CLIProxyAPI, use Git, Bash, curl and Docker with the Compose plugin.
 The installer builds from source. You do not need Go, a separate manager or a YAML editor.
 
 ```sh
-git clone https://github.com/StixHub/omniquota.git
-cd omniquota
-bash setup.sh
+git clone --depth 1 https://github.com/StixHub/omniquota.git && cd omniquota && bash setup.sh
 ```
 
 1. Press **Enter** for `http://127.0.0.1:8317` or enter the private HTTPS base URL of your proxy.
 2. Enter the CLIProxyAPI management key at the hidden prompt. A single supported subscription is selected automatically. If several appear, choose one by number.
-3. Press **Enter** to generate a dedicated quota key, or choose **2** to share the same aggregate with **every valid CLIProxyAPI client**.
+3. Press **Enter** to use existing CLIProxyAPI keys. **Every valid proxy client** can see the selected subscription’s remaining quota and reset time. Choose **2** to restrict access to holders of a separate quota key.
 
-In [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca), enter `http://127.0.0.1:28417` on the same host. Run `bash setup.sh key` in a private terminal to see the generated key. For option 2, use your existing proxy client key instead. Keep the management key on the server.
+Open [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) and enter `http://127.0.0.1:28417` on the same host. Use your existing proxy client key with a trusted OmniQuota server. For option 2, run `bash setup.sh key` in a private terminal to get the dedicated key. Keep the management key on the server.
+
+Already installed? Run `bash setup.sh` from the existing folder. It keeps your account and access settings.
 
 **Linux** supports the local setup with host networking. On **Docker Desktop**, enable host networking for a loopback proxy or use a private HTTPS source. For remote readers, put `/v1/quota` behind a trusted HTTPS reverse proxy and share its base URL.
 

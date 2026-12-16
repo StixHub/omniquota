@@ -48,15 +48,18 @@ jobs:
           trap 'kill "$fixture" || true; if test -f .omniquota/compose.yaml; then bash setup.sh stop; fi' EXIT
           url=http://127.0.0.1:38917
           printf '%s\nsynthetic-management\n\n' "$url" | bash setup.sh > "$RUNNER_TEMP/installer.log"
-          grep -q 'Fresh quota received' "$RUNNER_TEMP/installer.log"
+          grep -q 'cliproxyapi_client_profile: shared' .omniquota/config.yaml
+          if grep -q '^QUOTA_KEY=' .omniquota/server.env; then exit 1; fi
           if grep -q synthetic-management "$RUNNER_TEMP/installer.log"; then exit 1; fi
           test "$(stat -c %a .omniquota/server.env)" = 600
+          curl -fsS --retry 5 --retry-delay 1 -H 'Authorization: Bearer synthetic-client' http://127.0.0.1:28417/v1/quota |
+            jq -e '.mode == "aggregate" and .items[0].remaining_percent == 73'
+          bash setup.sh stop
+          mv .omniquota "$RUNNER_TEMP/first-install"
+          printf '%s/many\nsynthetic-management\n2\n2\n' "$url" | bash setup.sh > "$RUNNER_TEMP/dedicated.log"
+          grep -q 'Fresh quota received' "$RUNNER_TEMP/dedicated.log"
           key=$(bash setup.sh key)
           test "${#key}" = 64
           bash setup.sh
           test "$key" = "$(bash setup.sh key)"
-          bash setup.sh stop
-          mv .omniquota "$RUNNER_TEMP/first-install"
-          printf '%s/many\nsynthetic-management\n2\n2\n' "$url" | bash setup.sh
-          curl -fsS --retry 5 --retry-delay 1 -H 'Authorization: Bearer synthetic-client' http://127.0.0.1:28417/v1/quota |
-            jq -e '.mode == "aggregate" and .items[0].remaining_percent == 73'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer synthetic-client' http://127.0.0.1:28417/v1/quota)" = 401
