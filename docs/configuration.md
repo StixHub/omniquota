@@ -141,3 +141,40 @@ including its keys. Check the log for a successful reload before relying on
 revocation. Restart for changes to `listen`, the pinned client authentication
 URL or inherited environment values. To rotate credentials without restarting,
 preload separate environment variables and switch the YAML references.
+
+## Run direct mode with Docker Compose
+
+Use these commands from the repository root with Docker Compose. Plain
+`docker compose up` uses the legacy CPAMP example when no overrides are set.
+Keep both overrides below in the same shell for this installation.
+
+1. Copy the [direct template](cliproxyapi.yaml) to a new `config.yaml`.
+   Set `source` to a private HTTPS base URL reachable from the container.
+   Container loopback points back to the container itself. If CLIProxyAPI
+   only listens on host loopback, use the [host setup](../README.md#connect-cliproxyapi).
+2. Add `listen: 0.0.0.0:28417` at the top level. Compose publishes the
+   port only on the host's loopback interface. The container runs as UID
+   65532 and needs read access to the YAML file.
+3. Create a private `quota.env` file with one assignment per line. Start with
+   `OMNI_MANAGEMENT` set to the CLIProxyAPI management key. Keep this file
+   outside Git and restrict its permissions to your user.
+
+```sh
+export OMNIQUOTA_CONFIG=./config.yaml
+export OMNIQUOTA_ENV_FILE=./quota.env
+docker compose build omniquota
+docker compose run --rm omniquota -config /config.yaml -discover
+```
+
+Set `PRIMARY_ID` in `quota.env` to the chosen Codex selector. Add a dedicated
+`QUOTA_KEY` or [enable existing client keys](../README.md#2-choose-who-can-read-the-quota).
+Use the same environment file and YAML overrides whenever you recreate the service.
+
+```sh
+docker compose up -d omniquota
+docker compose logs omniquota
+```
+
+[Connect Orca](../README.md#3-start-the-server-and-connect-orca) to the host's
+quota endpoint. Recreate the container after changing environment values.
+Run `docker compose down` with the same overrides to stop this setup.

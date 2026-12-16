@@ -1,0 +1,23 @@
+# For a proxy on the same host. Use a private HTTPS base URL for a remote proxy.
+source_type: cliproxyapi
+source: http://127.0.0.1:8317
+panel_key_env: OMNI_MANAGEMENT
+
+accounts:
+  primary:
+    provider: codex
+    selector_env: PRIMARY_ID
+
+profiles:
+  shared:
+    mode: aggregate
+    accounts: [primary]
+    fields: [reset_at]
+
+# Option A: one dedicated quota reader. Set QUOTA_KEY in the server environment.
+clients:
+  - {key_env: QUOTA_KEY, profile: shared}
+
+# Option B: to share with every valid CLIProxyAPI client instead, replace the
+# entire clients block above with the following line, removing the comment mark.
+# cliproxyapi_client_profile: shared

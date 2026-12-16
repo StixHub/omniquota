@@ -1,4 +1,37 @@
-# Local OmniQuota demo
+# Optional demos
+
+## Try it on loopback
+
+**Try it without an account.** From this repository's root, start the demo with Docker Compose.
+
+```sh
+docker compose -f compose.demo.yaml up --build
+```
+
+Or, if you have Go 1.27.5, run it directly.
+
+```sh
+go run ./examples/quickstart
+```
+
+Open **OmniQuota** in the companion [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) plugin. Enter `http://127.0.0.1:28417` and `demo-only-aggregate-key`, then choose **Connect**. Or use a second terminal.
+
+```sh
+curl -fsS --retry 2 -H 'Authorization: Bearer demo-only-aggregate-key' http://127.0.0.1:28417/v1/quota
+```
+
+Two synthetic Codex accounts have 80% and 20% left this week. Expect **50% remaining** with `method: mean`. Switch keys to see how the same observations look under different policies.
+
+| Public demo key | What the client sees |
+| --- | --- |
+| `demo-only-aggregate-key` | One weekly mean and the earliest reset |
+| `demo-only-anonymous-key` | A and B, with individual percentages |
+| `demo-only-aliases-key` | Blue and Red, with individual percentages |
+| `demo-only-detailed-key` | Aliases, synthetic names and emails, plan, status and reset |
+
+Press **Ctrl+C** to stop. The demo reads [demo.yaml](demo.yaml) and uses the server's cache, policy and HTTP handler with an in-memory fixture. It never contacts a panel or provider. Go may download build dependencies on first use. All demo keys are public and belong on loopback only.
+
+## Local CPAMP demo
 
 Run from the repository root with Docker, Python 3 and Go. All keys and
 accounts here are public test values. Use only a disposable CPAMP on loopback.
@@ -34,7 +67,7 @@ alpha makes the aggregate unavailable.
 ## HTTP demo
 
 For an automated end-to-end check, place the Orca plugin checkout next to
-this repository as `orca-omniquota`. After the seed step, run
+this repository as `omniquota-orca`. After the seed step, run
 `sh examples/check-client.sh` with Node 24+ installed. Optionally pass the
 plugin directory as the first argument. The script starts a temporary server
 on loopback and exercises the plugin HTTP client and status formatter in
@@ -64,3 +97,15 @@ done
 Expect a 50% mean with the nearest visible reset, labels A/B, aliases Blue/Red,
 then aliases with configured names and email addresses, plan, status and
 reset times. Only the server uses the panel key.
+
+### Docker Compose with CPAMP
+
+The existing Compose setup targets a separately [seeded CPAMP demo](#local-cpamp-demo) on Docker Desktop at `host.docker.internal:28317`. Stop the quickstart first to free the port.
+
+```sh
+docker compose up --build -d
+docker compose logs omniquota
+docker compose down
+```
+
+Check the API before running the last command. Compose publishes only on host loopback. Override `OMNIQUOTA_PORT` for another host port, `OMNIQUOTA_CONFIG` for a read-only YAML file and `OMNIQUOTA_ENV_FILE` for the container environment. Use [container.yaml](../docs/container.yaml) as a networking example. The container listens on `0.0.0.0:28417` internally and UID 65532 must be able to read the file. Recreate the container after changing environment values.

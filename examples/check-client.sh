@@ -2,7 +2,7 @@
 # Run after seeding the local CPAMP demo. No access to production required.
 set -eu
 cd "$(dirname "$0")/.."
-plugin=${1:-../orca-omniquota}
+plugin=${1:-../omniquota-orca}
 test -r "$plugin/src/client.ts"
 tmp=$(mktemp -d)
 pid=
