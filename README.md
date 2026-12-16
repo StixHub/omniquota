@@ -1,6 +1,6 @@
 # OmniQuota
 
-![OmniQuota Server · Share quota by profile](docs/assets/cover.png)
+![OmniQuota Server · Share quota by profile](docs/assets/cover.gif)
 
 Give each teammate a view of subscription limits without handing out management access. OmniQuota reads quota into memory and serves **GET /v1/quota** to Orca and other Bearer clients. A profile decides which accounts and fields leave the server.
 
