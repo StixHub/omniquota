@@ -62,11 +62,20 @@ if [[ ! -e $dir ]]; then
   tmp=$(mktemp -d .omniquota.setup.XXXXXX)
   trap 'rm -rf "$tmp"' EXIT
   dir=$tmp
+  image='build: ..'
+  if [[ ${OMNIQUOTA_IMAGE_DIGEST:-} =~ ^sha256:[a-f0-9]{64}$ ]]; then
+    ref="ghcr.io/stixhub/omniquota@$OMNIQUOTA_IMAGE_DIGEST"
+    if docker pull --quiet "$ref" </dev/null; then
+      image="image: $ref"
+    else
+      printf 'Release image unavailable. Building the checked-out source.\n'
+    fi
+  fi
   cat > "$dir/compose.yaml" <<YAML
 name: omniquota-quick
 services:
   omniquota:
-    build: ..
+    $image
 $networking
     env_file: ./server.env
     volumes:
@@ -86,8 +95,8 @@ panel_key_env: OMNI_MANAGEMENT
 YAML
   # The unprivileged container reads only the YAML. Secrets stay in server.env.
   chmod 644 "$dir/config.yaml"
-  printf 'Building OmniQuota and finding subscriptions...\n'
-  compose build --quiet omniquota </dev/null
+  if [[ $image == 'build: ..' ]]; then compose build --quiet omniquota </dev/null; fi
+  printf 'Finding subscriptions...\n'
   inventory=$(compose run --rm -T --no-deps omniquota -config /config.yaml -discover </dev/null) ||
     fail 'Discovery failed. Check the base URL, management key and Docker networking. For localhost on Docker Desktop, enable host networking or use the Go setup. No configuration was saved.'
   count=0

@@ -2,27 +2,31 @@
 
 ![OmniQuota Server · Share quota by profile](docs/assets/cover.gif)
 
+[![Checks](https://github.com/StixHub/omniquota/actions/workflows/ci.yml/badge.svg)](https://github.com/StixHub/omniquota/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/StixHub/omniquota)](https://github.com/StixHub/omniquota/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![GHCR](https://img.shields.io/badge/container-GHCR-2088ff)](https://github.com/StixHub/omniquota/pkgs/container/omniquota)
+
 **Show your CLIProxyAPI users how much subscription quota is left and when it resets.** Run OmniQuota alongside CLIProxyAPI v8, choose which accounts to share, and display the results in [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) or any HTTP client.
 
 If three people share one Codex subscription with 73% left this week, all three see the same 73%. This measures the subscription window. It does not track personal spending by API key or estimate how many prompts remain.
 
-- **Using someone else’s proxy?** Ask the operator for the OmniQuota URL and a supported key. [Install the Orca plugin](https://github.com/StixHub/omniquota-orca#install-from-a-local-folder). You can skip the server setup.
+- **Using someone else’s proxy?** Ask the operator for the OmniQuota URL and a supported key. [Install the Orca plugin](https://github.com/StixHub/omniquota-orca#install-in-orca). You can skip the server setup.
 - **Running CLIProxyAPI?** Install OmniQuota once on a host that can reach the private management API. Your existing model requests continue going directly to CLIProxyAPI.
 
 ## Connect CLIProxyAPI
 
 On the machine running CLIProxyAPI, use Git, Bash, curl and Docker with the Compose plugin.
-The installer builds from source. You do not need Go, a separate manager or a YAML editor.
+The installer downloads the versioned checkout into a new `omniquota` directory and tries the release image by digest. If unavailable, it builds the image locally.
 
 ```sh
-git clone --depth 1 https://github.com/StixHub/omniquota.git && cd omniquota && bash setup.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/StixHub/omniquota/main/install.sh)
 ```
+
+[Review the installer](install.sh) or [download the standalone binaries and checksums](https://github.com/StixHub/omniquota/releases/latest).
 
 1. Press **Enter** for `http://127.0.0.1:8317` or enter the private HTTPS base URL of your proxy.
 2. Enter the CLIProxyAPI management key at the hidden prompt. A single supported subscription is selected automatically. If several appear, choose one by number.
 3. Press **Enter** to use existing CLIProxyAPI keys. **Every valid proxy client** can see the selected subscription’s remaining quota and reset time. Choose **2** to restrict access to holders of a separate quota key.
 
-Open [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) and enter `http://127.0.0.1:28417` on the same host. Use your existing proxy client key with a trusted OmniQuota server. For option 2, run `bash setup.sh key` in a private terminal to get the dedicated key. Keep the management key on the server.
+Open [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) and enter `http://127.0.0.1:28417` on the same host. Use your existing proxy client key with a trusted OmniQuota server. For option 2, run `bash omniquota/setup.sh key` in a private terminal to get the dedicated key. Keep the management key on the server.
 
 Already installed? Run `bash setup.sh` from the existing folder. It keeps your account and access settings.
 

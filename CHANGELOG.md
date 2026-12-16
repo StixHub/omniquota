@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### 0.1.0 preview
+## 0.1.0 · 2026-12-16
 
 - Set up a CLIProxyAPI subscription with Docker Compose using one command. New installations offer existing proxy keys first.
 - Read Codex snapshots from CPA Manager Plus or poll subscriptions through CLIProxyAPI.

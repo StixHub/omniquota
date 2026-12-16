@@ -182,7 +182,7 @@ Run `docker compose down` with the same overrides to stop this setup.
 
 ## Manage a quick install
 
-[Run the installer](../README.md#connect-cliproxyapi) from a trusted checkout on the Docker host. Use a current Docker Compose plugin with `up --wait` and `--wait-timeout`. The first run builds a local image, discovers accounts and saves one fixed selector. Later runs reuse it even if the proxy adds or reorders accounts. If several accounts use the same provider, match the displayed selector prefix against a known discovery result or cancel and use the manual setup.
+[Run the installer](../README.md#connect-cliproxyapi) from a trusted checkout on the Docker host. Use a current Docker Compose plugin with `up --wait` and `--wait-timeout`. The first run pulls a pinned release image or builds locally, discovers accounts and saves one fixed selector. Later runs reuse it even if the proxy adds or reorders accounts. If several accounts use the same provider, match the displayed selector prefix against a known discovery result or cancel and use the manual setup.
 
 | Command from the repository root | Result |
 | --- | --- |
@@ -190,7 +190,7 @@ Run `docker compose down` with the same overrides to stop this setup.
 | `bash setup.sh key` | Print only the dedicated quota key to your terminal |
 | `bash setup.sh logs` | Show recent service logs |
 | `bash setup.sh stop` | Stop and remove the container while keeping settings |
-| `docker compose -f .omniquota/compose.yaml up -d --build` | Rebuild after pulling changes |
+| `docker compose -f .omniquota/compose.yaml up -d --build` | Rebuild a source installation after pulling changes |
 
 The installer creates a separate Compose project named `omniquota-quick`.
 Its private `.omniquota/` folder holds the Compose file, `config.yaml` and
@@ -205,6 +205,8 @@ to loopback. The HTTPS option uses a separate container network with the port
 published on host loopback. With a dedicated key, setup verifies a fresh quota response.
 For the default proxy client access, setup checks that the endpoint requires authentication.
 Confirm the actual reading in Orca. The installer never asks for a proxy client key.
+
+For an image-based upgrade, use the new release’s `image.txt` digest in the generated Compose image reference and run `bash setup.sh`. Keep the old digest for rollback.
 
 To switch accounts or access modes, stop the service, move `.omniquota/`
 to a private location outside the repository and rerun setup. For advanced
