@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "mode": "aggregate",
+  "items": [
+    {
+      "provider": "codex",
+      "scope": "main",
+      "window_seconds": 604800,
+      "remaining_percent": 50,
+      "state": "fresh",
+      "method": "mean",
+      "observed_at": "2026-12-16T08:00:00Z",
+      "reset_at": "2026-12-21T08:00:00Z"
+    }
+  ]
+}
