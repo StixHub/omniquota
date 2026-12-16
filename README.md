@@ -1,118 +1,83 @@
 # OmniQuota
 
-OmniQuota serves subscription quota snapshots to clients such as Orca.
-It reads Codex observations from CPA Manager Plus (CPAMP) and gives each
-Bearer key a server-defined view. It stores readings in memory and only
-uses the panel's snapshot query endpoint. It does not manage accounts or
-measure an individual proxy client's spending.
+![OmniQuota Server · Share quota by profile](docs/assets/cover.png)
 
-## Local demo
+Give each teammate a view of subscription limits without handing out management access. OmniQuota reads quota into memory and serves **GET /v1/quota** to Orca and other Bearer clients. A profile decides which accounts and fields leave the server.
 
-Use Go 1.27.5 and a disposable CPAMP instance on loopback. Follow the
-[demo instructions](examples/README.md) to start and seed CPAMP with
-synthetic observations. All example keys are public. Use them only for
-this demo.
+[Quickstart](#try-it-on-loopback) · [Providers](docs/providers.md) · [Configuration](docs/configuration.md) · [API v1](docs/api.md)
 
-From the repository root, start the server in one shell.
+## Try it on loopback
+
+From the repository root with Go 1.27.5, run one command.
 
 ```sh
-set -a
-. ./examples/demo.env
-set +a
-go run ./cmd/omniquota -config examples/demo.yaml
+go run ./examples/quickstart
 ```
 
-In a second shell, request the mean of the two weekly observations.
+Open **OmniQuota** in the companion `orca-omniquota` plugin. Enter `http://127.0.0.1:28417` and `demo-only-aggregate-key`, then choose **Connect**. Or use a second terminal.
 
 ```sh
-curl -fsS --retry 2 -H 'Authorization: Bearer demo-only-aggregate-key' \
-  http://127.0.0.1:28417/v1/quota
+curl -fsS --retry 2 -H 'Authorization: Bearer demo-only-aggregate-key' http://127.0.0.1:28417/v1/quota
 ```
 
-Expect 50% while the 80% and 20% readings are fresh. A cold start may
-briefly return 503. See [API v1](docs/api.md) for all fields and states.
-Stop the server with Ctrl+C.
+Two synthetic Codex accounts have 80% and 20% left this week. Expect **50% remaining** with `method: mean`. Switch keys to see how the same observations look under different policies.
 
-### Docker Desktop
+| Public demo key | What the client sees |
+| --- | --- |
+| `demo-only-aggregate-key` | One weekly mean and the earliest reset |
+| `demo-only-anonymous-key` | A and B, with individual percentages |
+| `demo-only-aliases-key` | Blue and Red, with individual percentages |
+| `demo-only-detailed-key` | Aliases, synthetic names and emails, plan, status and reset |
 
-With the same demo panel running, use Compose in place of the Go process.
+Press **Ctrl+C** to stop. The demo reads [demo.yaml](examples/demo.yaml) and uses the server's cache, policy and HTTP handler with an in-memory fixture. It never contacts a panel or provider. Go may download build dependencies on first use. All demo keys are public and belong on loopback only.
+
+## Choose a source
+
+| Source | Coverage | How it works |
+| --- | --- | --- |
+| CPA Manager Plus v1.14.12 (default) | Codex | Queries existing snapshots by workspace and member. Existing CPAMP YAML still works. |
+| CLIProxyAPI v8 | Codex, Claude, Gemini, Antigravity | Discovers eligible accounts and requests quota through the management API. Provider availability and supported credentials vary. |
+| Local quickstart | Synthetic Codex | Exercises the client API without upstream access. |
+
+Check the [provider notes](docs/providers.md) before enabling direct polling. Quota describes a subscription window. It cannot attribute spend to an individual proxy client or predict the number of prompts left.
+
+## Connect your own server
+
+1. Create a private `config.yaml` using the [configuration guide](docs/configuration.md). Keep management credentials, selectors and client keys in the server environment. Start with one account and a dedicated quota key.
+2. For CPAMP, follow the selector format in [demo.env](examples/demo.env) with your own values. For CLIProxyAPI, set `source_type: cliproxyapi`, `source` to the base URL and `panel_key_env` to the name of the management key variable. Run `go run ./cmd/omniquota -config config.yaml -discover`. Review the generated accounts and set the corresponding selector variables for the ones you want.
+3. Assign accounts to a profile and map its name to a client key in `clients`. Begin with `aggregate` and add fields only when needed. Run `go run ./cmd/omniquota -config config.yaml` and check the response with your quota key before sharing it.
+
+The default listener is `127.0.0.1:28417`. Terminate HTTPS at a trusted reverse proxy for remote clients. Keep the management endpoint private. Anyone holding a key can read the entire assigned profile, including any identifying labels. Rotate demo values before connecting real accounts.
+
+### What the numbers mean
+
+- **Aggregate** groups compatible windows by provider, scope and duration. Choose `mean` (default), `weighted`, `min` or `max`. Set positive account weights for a weighted mean. An earliest reset can belong to just one account.
+- **Individual** views use anonymous labels, aliases or explicitly permitted details. They omit `method`. An alias can identify someone even if email is hidden.
+- **0%** means exhausted. **null** means unavailable. A stale individual value is a previous measurement. A successful HTTP request alone does not make it fresh. See [API states](docs/api.md) for reset and aggregation rules.
+
+### Docker Compose
+
+The existing Compose setup targets a separately [seeded CPAMP demo](examples/README.md) on Docker Desktop at `host.docker.internal:28317`. Stop the quickstart first to free the port.
 
 ```sh
 docker compose up --build -d
-curl -fsS --retry 3 --retry-connrefused \
-  -H 'Authorization: Bearer demo-only-aggregate-key' \
-  http://127.0.0.1:28417/v1/quota
+docker compose logs omniquota
 docker compose down
 ```
 
-Compose uses [container.yaml](docs/container.yaml) to reach CPAMP at
-`host.docker.internal:28317`. The process binds port 28417 inside the
-container. Docker publishes it only on host loopback. Override
-`OMNIQUOTA_PORT` for another host port, `OMNIQUOTA_CONFIG` for a different
-read-only YAML file and `OMNIQUOTA_ENV_FILE` for the container environment.
-The config must be readable by UID 65532. To build just the image, run
-`docker build -t omniquota:local .`.
+Check the API before running the last command. Compose publishes only on host loopback. Override `OMNIQUOTA_PORT` for another host port, `OMNIQUOTA_CONFIG` for a read-only YAML file and `OMNIQUOTA_ENV_FILE` for the container environment. Use [container.yaml](docs/container.yaml) as a networking example. The container listens on `0.0.0.0:28417` internally and UID 65532 must be able to read the file. Recreate the container after changing environment values.
 
-## Configuration
+## Troubleshooting
 
-Start with [demo.yaml](examples/demo.yaml). Load exactly one YAML document
-with string scalars. Quote numeric-looking names and labels. Unknown fields,
-anchors, duplicate assignments, invalid references and missing secrets stop
-startup. The process reads the file and environment once. Restart after
-changing a policy or removing a client key. Restarting clears the cache.
-
-| Setting | Meaning |
+| Symptom | First check |
 | --- | --- |
-| listen | Default `127.0.0.1:28417` |
-| source | CPAMP base URL without credentials, query or fragment |
-| panel_key_env | Environment variable holding the panel Bearer key |
-| refresh_interval | Delay after each completed query, default `60s`, minimum `1s` |
-| max_age | Positive duration since measurement, default `15m` |
-| accounts | Map of private IDs to Codex accounts |
-| profiles | Map of profile names to mode, accounts and optional fields |
-| clients | List of unique `key_env` and `profile` assignments |
+| Address in use | Stop the other demo or Compose service on port 28417. |
+| 401 | Check the Bearer key and profile mapping. A management key is private to the server. |
+| 503 | Retry after the first poll. If it persists, check source reachability, authentication and server logs. |
+| Missing or stale values | Check selector identity, measurement age, reset time and whether all accounts have compatible windows. |
 
-Each account has `provider: codex` and `selector_env`. The named variable
-contains a JSON object with both `auth_account_id_snapshot` (workspace ID)
-and `account_snapshot` (ASCII member email). The pair must be unique.
-See the [synthetic
-environment](examples/demo.env). Verify that selectors identify the
-intended accounts before sharing access. On every poll the adapter checks
-the returned CPAMP v3 member key against both configured values. Unknown
-identity formats or mismatched identities produce no new readings. The
-last verified reading may remain visible as stale until its known reset.
-Set `alias`, `name` and `email` on the account where needed.
+## Development
 
-Each profile must list distinct account IDs. Unlisted accounts stay hidden.
-Optional `fields` default to an empty list. Choose neutral profile labels
-and public aliases carefully because clients see them literally.
+Run `go test ./...` and `go vet ./...`. CI runs portable tests on Linux, macOS and Windows, with formatting, module, race, Compose and image checks on Linux. The [CPAMP integration test](examples/README.md) is opt-in. The default suite needs no provider account.
 
-| Mode | Required display data | Allowed fields |
-| --- | --- | --- |
-| aggregate | None | reset_at |
-| anonymous | Unique profile labels such as `labels: {alpha: A, beta: B}` | reset_at |
-| aliases | Unique account aliases | reset_at, plan |
-| detailed | Unique account aliases | reset_at, plan, status, name, email |
-
-Give each client a dedicated quota key, distinct from the panel key. Anyone
-sharing a key sees the same profile. Keep real keys, selectors and private
-configuration out of Git. The HTTP server has no built-in TLS. Keep the demo
-on loopback and use HTTPS for traffic across untrusted networks. Only the
-server needs private panel access.
-
-## Checks
-
-```sh
-go mod tidy -diff
-go vet ./...
-go test -race ./...
-docker compose config --quiet
-docker build -t omniquota:local .
-```
-
-The optional [CPAMP integration test](examples/README.md) requires seeded
-local data. Default tests use synthetic fixtures and local HTTP test servers.
-
-## License
-
-[MIT](LICENSE). See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
+[MIT license](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
