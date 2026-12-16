@@ -59,3 +59,21 @@ func TestView(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownPlanAndModeRestrictions(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	p := Profile{Mode: "aggregate", MaxAge: time.Minute, Accounts: []Account{{ID: "a", Provider: "codex", Label: "A"}, {ID: "b", Provider: "codex", Label: "B"}}}
+	r := Reading{ID: "a", Provider: "codex", Scope: "main", Seconds: 604800, Observed: now, Remaining: new(60.0)}
+	other := r
+	other.ID = "b"
+	if View(p, []Reading{r, other}, now).Items[0].Remaining != nil {
+		t.Error("combined accounts without known plans")
+	}
+	p.Mode = "anonymous"
+	p.Fields = []string{"plan", "status"}
+	r.Plan = "pro"
+	item := View(p, []Reading{r}, now).Items[0]
+	if item.Plan != "" || item.Status != "" {
+		t.Error("anonymous view exposed restricted fields")
+	}
+}

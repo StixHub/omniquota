@@ -1,0 +1,16 @@
+listen: 127.0.0.1:28417
+source: http://127.0.0.1:28317
+panel_key_env: DEMO_PANEL
+accounts:
+  alpha: {provider: codex, selector_env: DEMO_ALPHA, alias: Blue, name: Alex, email: alex@example.invalid}
+  beta: {provider: codex, selector_env: DEMO_BETA, alias: Red, name: Robin, email: robin@example.invalid}
+profiles:
+  aggregate: {mode: aggregate, accounts: [alpha, beta], fields: [reset_at]}
+  anonymous: {mode: anonymous, accounts: [alpha, beta], labels: {alpha: A, beta: B}}
+  aliases: {mode: aliases, accounts: [alpha, beta]}
+  detailed: {mode: detailed, accounts: [alpha, beta], fields: [name, email, plan, status, reset_at]}
+clients:
+  - {key_env: DEMO_AGGREGATE, profile: aggregate}
+  - {key_env: DEMO_ANONYMOUS, profile: anonymous}
+  - {key_env: DEMO_ALIASES, profile: aliases}
+  - {key_env: DEMO_DETAILED, profile: detailed}

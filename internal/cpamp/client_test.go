@@ -39,3 +39,18 @@ func TestLookup(t *testing.T) {
 		})
 	}
 }
+
+func TestLookupPublicFields(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"items":[{"provider":"codex","row_key":"one","account_key":"opaque","windows":[
+ {"duration_seconds":604800,"model_scope_key":"private@example.invalid","remaining_percent":20,"observed_at_ms":2000},
+ {"duration_seconds":604800,"model_scope_kind":"private-file","remaining_percent":20,"observed_at_ms":2000},
+ {"duration_seconds":604800,"model_scope_key":"codex_main","plan_type":"private-file","used_percent":70,"observed_at_ms":2000,"stale":true}
+ ]}]}`))
+	}))
+	defer s.Close()
+	rows, err := New(s.URL, "test").Lookup(context.Background(), []Target{{"one", "codex", map[string]string{"auth_account_id_snapshot": "demo"}}})
+	if err != nil || len(rows) != 1 || rows[0].Plan != "" || rows[0].Scope != "main" || !rows[0].Stale || rows[0].Remaining == nil || *rows[0].Remaining != 30 {
+		t.Fatal("unexpected normalization of source fields")
+	}
+}

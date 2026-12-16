@@ -98,12 +98,24 @@ func (c *Client) Lookup(ctx context.Context, targets []Target) ([]quota.Reading,
 			if w.Remaining != nil && (*w.Remaining < 0 || *w.Remaining > 100) {
 				return nil, invalid
 			}
-			scope := w.Scope
-			if scope == "" {
-				scope = w.Kind
+			// CPAMP scope and plan strings are free-form. Only expose known
+			// values, and never merge an unrecognized scope into the main quota.
+			if w.Kind != "" && w.Kind != "family" {
+				continue
 			}
-			if scope == "codex_main" || scope == "" {
+			var scope string
+			switch w.Scope {
+			case "codex_main":
 				scope = "main"
+			case "codex_spark":
+				scope = "spark"
+			default:
+				continue
+			}
+			switch w.Plan {
+			case "free", "go", "plus", "pro", "team", "business", "enterprise", "edu":
+			default:
+				w.Plan = ""
 			}
 			row := quota.Reading{ID: i.ID, Provider: i.Provider, Plan: w.Plan, Scope: scope, Seconds: w.Seconds, Remaining: w.Remaining, Observed: time.UnixMilli(w.Observed).UTC(), Stale: w.Stale}
 			if w.End > 0 {

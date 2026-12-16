@@ -78,13 +78,13 @@ func View(p Profile, rows []Reading, now time.Time) Response {
 						item.Name = a.Name
 					}
 				}
-				if slices.Contains(p.Fields, "status") {
+				if p.Mode == "detailed" && slices.Contains(p.Fields, "status") {
 					item.Status = item.State
 				}
 				if !slices.Contains(p.Fields, "reset_at") {
 					item.Reset = nil
 				}
-				if !slices.Contains(p.Fields, "plan") {
+				if p.Mode == "anonymous" || !slices.Contains(p.Fields, "plan") {
 					item.Plan = ""
 				}
 				out.Items = append(out.Items, item)
@@ -143,7 +143,7 @@ func aggregate(p Profile, rows []Reading, now time.Time) []Item {
 		for _, r := range rs {
 			v := Item{}
 			v.observe(r, now, p.MaxAge)
-			if seen[r.ID] || v.State != "fresh" || v.Plan != rs[0].Plan {
+			if seen[r.ID] || v.State != "fresh" || v.Plan != rs[0].Plan || (len(rs) > 1 && v.Plan == "") {
 				break
 			}
 			seen[r.ID] = true
