@@ -46,10 +46,27 @@ type item struct {
 	ID       string `json:"row_key"`
 	Key      string `json:"account_key"`
 	Provider string
-	Windows  []window
+	Windows  []json.RawMessage
 }
 
 var invalid = errors.New("invalid or ambiguous quota response")
+
+// MemberKey matches CPAMP v1.14.12 usageidentity.AccountKey (format v3).
+// A workspace alone does not distinguish members. The encoded key is
+// reversible, so it must never leave this adapter in a log or response.
+func MemberKey(account map[string]string) string {
+	workspace, member := account["auth_account_id_snapshot"], account["account_snapshot"]
+	local, domain, ok := strings.Cut(member, "@")
+	if workspace == "" || strings.TrimSpace(workspace) != workspace || !ok || local == "" || domain == "" || strings.Contains(domain, "@") {
+		return ""
+	}
+	for _, r := range member {
+		if r < 33 || r > 126 {
+			return ""
+		}
+	}
+	return fmt.Sprintf("usage-account-history:3:codex-member:%X:%X:%X", "codex", workspace, strings.ToLower(member))
+}
 
 func (c *Client) Lookup(ctx context.Context, targets []Target) ([]quota.Reading, error) {
 	data, err := json.Marshal(map[string]any{"accounts": targets})
@@ -75,19 +92,31 @@ func (c *Client) Lookup(ctx context.Context, targets []Target) ([]quota.Reading,
 	if err != nil || len(raw) >= 4<<20 || json.Unmarshal(raw, &reply) != nil || len(reply.Items) != len(targets) {
 		return nil, invalid
 	}
-	expected := map[string]string{}
-	for _, v := range targets {
-		expected[v.ID] = v.Provider
-	}
+	expected := map[string]Target{}
 	seen := map[string]bool{}
+	for _, v := range targets {
+		k := MemberKey(v.Account)
+		if k == "" || seen[k] || v.Provider != "codex" {
+			return nil, invalid
+		}
+		seen[k] = true
+		expected[v.ID] = v
+	}
 	var rows []quota.Reading
 	for _, i := range reply.Items {
-		if i.Key == "" || seen[i.Key] || i.Provider == "" || expected[i.ID] != i.Provider {
+		target, known := expected[i.ID]
+		if !known {
 			return nil, invalid
 		}
 		delete(expected, i.ID)
-		seen[i.Key] = true
-		for _, w := range i.Windows {
+		if i.Provider != target.Provider || i.Key != MemberKey(target.Account) {
+			continue
+		}
+		for _, rawWindow := range i.Windows {
+			var w window
+			if json.Unmarshal(rawWindow, &w) != nil {
+				continue
+			}
 			if w.Seconds <= 0 || w.Observed <= 0 || w.Availability == "inactive" {
 				continue
 			}
@@ -96,7 +125,7 @@ func (c *Client) Lookup(ctx context.Context, targets []Target) ([]quota.Reading,
 				w.Remaining = &x
 			}
 			if w.Remaining != nil && (*w.Remaining < 0 || *w.Remaining > 100) {
-				return nil, invalid
+				continue
 			}
 			// CPAMP scope and plan strings are free-form. Only expose known
 			// values, and never merge an unrecognized scope into the main quota.

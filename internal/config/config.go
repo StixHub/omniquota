@@ -109,7 +109,7 @@ func Load(data []byte) (*Config, error) {
 		if strings.TrimSpace(id) == "" || a.Provider != "codex" || selector == nil {
 			return nil, errors.New("invalid account or selector")
 		}
-		stableID := selector["auth_account_id_snapshot"]
+		stableID := cpamp.MemberKey(selector)
 		if seen[stableID] {
 			return nil, errors.New("duplicate account selector")
 		}
@@ -207,7 +207,7 @@ func parseSelector(raw string) map[string]string {
 		}
 		result[k] = value
 	}
-	if _, err := d.Token(); err != nil || d.Decode(new(any)) != io.EOF || result["auth_account_id_snapshot"] == "" {
+	if _, err := d.Token(); err != nil || d.Decode(new(any)) != io.EOF || cpamp.MemberKey(result) == "" {
 		return nil
 	}
 	return result

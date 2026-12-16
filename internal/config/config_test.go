@@ -8,7 +8,7 @@ import (
 func TestLoad(t *testing.T) {
 	t.Setenv("KEY", "synthetic-quota-key")
 	t.Setenv("PANEL", "synthetic-panel-key")
-	t.Setenv("A", `{"auth_account_id_snapshot":"a"}`)
+	t.Setenv("A", `{"auth_account_id_snapshot":"a","account_snapshot":"a@b"}`)
 	const good = `source: http://127.0.0.1:28317
 panel_key_env: PANEL
 accounts:

@@ -60,9 +60,32 @@ func retainMissing(rows, old []quota.Reading, now time.Time) []quota.Reading {
 		seconds             int64
 	}
 	key := func(r quota.Reading) window { return window{r.ID, r.Provider, r.Scope, r.Seconds} }
+	// A delayed poll or a window without a percentage must not move
+	// observation time backwards or turn the prior value into fresh data.
+	previous := map[window]quota.Reading{}
+	for _, r := range old {
+		if r.Remaining != nil && !r.Observed.After(now.Add(time.Minute)) {
+			previous[key(r)] = r
+		}
+	}
 	present := map[window]bool{}
-	for _, r := range rows {
-		present[key(r)] = true
+	rows = append([]quota.Reading(nil), rows...)
+	for i, r := range rows {
+		k := key(r)
+		present[k] = true
+		prior, ok := previous[k]
+		if !ok {
+			continue
+		}
+		older := r.Observed.Before(prior.Observed)
+		if older || r.Remaining == nil || r.Observed.After(now.Add(time.Minute)) {
+			if prior.Reset.After(now) && (older || r.Reset.IsZero() || r.Reset.Equal(prior.Reset)) {
+				prior.Stale = true
+				rows[i] = prior
+			} else if older {
+				rows[i].Remaining = nil
+			}
+		}
 	}
 	for _, r := range old {
 		if !present[key(r)] && r.Reset.After(now) && r.Remaining != nil {

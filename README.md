@@ -73,11 +73,14 @@ changing a policy or removing a client key. Restarting clears the cache.
 | clients | List of unique `key_env` and `profile` assignments |
 
 Each account has `provider: codex` and `selector_env`. The named variable
-contains a JSON object with a unique, nonempty `auth_account_id_snapshot`
-and an optional `account_snapshot`, both strings. See the [synthetic
+contains a JSON object with both `auth_account_id_snapshot` (workspace ID)
+and `account_snapshot` (ASCII member email). The pair must be unique.
+See the [synthetic
 environment](examples/demo.env). Verify that selectors identify the
-intended accounts before sharing access. The adapter checks batch matches
-but cannot detect an upstream reassignment of an account identifier.
+intended accounts before sharing access. On every poll the adapter checks
+the returned CPAMP v3 member key against both configured values. Unknown
+identity formats or mismatched identities produce no new readings. The
+last verified reading may remain visible as stale until its known reset.
 Set `alias`, `name` and `email` on the account where needed.
 
 Each profile must list distinct account IDs. Unlisted accounts stay hidden.

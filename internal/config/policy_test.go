@@ -10,7 +10,7 @@ func TestPolicy(t *testing.T) {
 	t.Setenv("PANEL", "panel")
 	t.Setenv("KEY", "quota")
 	t.Setenv("OTHER", "quota")
-	t.Setenv("SELECTOR", `{"auth_account_id_snapshot":"alpha"}`)
+	t.Setenv("SELECTOR", `{"auth_account_id_snapshot":"alpha","account_snapshot":"a@b"}`)
 	const base = `source: http://localhost:28317
 panel_key_env: PANEL
 refresh_interval: 5s
