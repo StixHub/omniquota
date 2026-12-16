@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Direct polling now supports Codex, Claude and Antigravity. Before upgrading, remove unsupported providers and their account references from your configuration. Existing selectors for supported accounts stay valid.
+- Antigravity keeps separate quotas for additional model families using stable labels such as `model-1a2b3c4d5e6f`. Re-select a pinned window if its label changed.
+
 ## 0.1.0 · 2026-12-16
 
 - Set up a CLIProxyAPI subscription with Docker Compose using one command. New installations offer existing proxy keys first.

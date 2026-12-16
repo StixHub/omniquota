@@ -63,7 +63,7 @@ For one account, omit green from both lists and remove its entry. Omit
 `go run ./cmd/omniquota -config config.yaml`. The first poll starts immediately.
 Polling checks the current inventory and requests readings only for configured
 targets. Newly discovered accounts stay outside existing profiles. Supported
-provider IDs are `codex`, `claude`, `gemini` and `antigravity`. See the
+provider IDs are `codex`, `claude` and `antigravity`. See the
 [provider notes](providers.md) for limitations.
 
 ## Keep an existing CPAMP setup

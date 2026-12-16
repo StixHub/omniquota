@@ -17,7 +17,6 @@ type operation struct {
 	Method string            `json:"method"`
 	URL    string            `json:"url"`
 	Header map[string]string `json:"header"`
-	Data   string            `json:"data,omitempty"`
 }
 
 var identifier = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
@@ -39,15 +38,6 @@ func (c *Client) fetch(ctx context.Context, a Account, f credential) []quota.Rea
 	case "claude":
 		op.URL = "https://api.anthropic.com/api/oauth/usage"
 		h["anthropic-beta"] = "oauth-2025-04-20"
-	case "gemini":
-		if !identifier.MatchString(f.Project) {
-			return nil
-		}
-		op.Method = "POST"
-		op.URL = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota"
-		h["Content-Type"] = "application/json"
-		body, _ := json.Marshal(map[string]string{"project": f.Project})
-		op.Data = string(body)
 	case "antigravity":
 		op.URL = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus"
 	default:
@@ -69,7 +59,7 @@ func (c *Client) fetch(ctx context.Context, a Account, f credential) []quota.Rea
 	case "claude":
 		b.claude(raw)
 	default:
-		b.google(raw)
+		b.antigravity(raw)
 	}
 	return b.rows
 }
@@ -259,7 +249,6 @@ func (m modelRef) name() string {
 }
 
 type bucket struct {
-	modelRef
 	Model                       modelRef
 	BucketID, Window, ResetTime string
 	Disabled                    bool
@@ -297,9 +286,11 @@ func (bs *buckets) UnmarshalJSON(raw []byte) error {
 
 type group struct{ Buckets buckets }
 
-var modelName = regexp.MustCompile(`^(gemini|claude|gpt|gemma|imagen|google|antigravity|tab|model)[-_.][a-z0-9]+([._-][a-z0-9]+)*$`)
+var publicModelName = regexp.MustCompile(`^(claude|gpt|gemma|imagen|google|antigravity|tab|model)[-_.][a-z0-9]+([._-][a-z0-9]+)*$`)
 
-func (b *batch) google(raw []byte) {
+var modelID = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}[-_.][a-z0-9]+([._-][a-z0-9]+)*$`)
+
+func (b *batch) antigravity(raw []byte) {
 	var data struct {
 		Buckets      buckets
 		Groups       []group
@@ -307,21 +298,18 @@ func (b *batch) google(raw []byte) {
 		AltSummary   struct{ Groups []group } `json:"quota_summary"`
 	}
 	if json.Unmarshal(raw, &data) != nil {
-		if b.base.Provider != "gemini" || json.Unmarshal(raw, &data.Buckets) != nil {
-			return
-		}
+		return
 	}
 	for _, w := range data.Buckets {
-		scope := strings.ToLower(strings.TrimSpace(w.name()))
-		if b.base.Provider == "antigravity" {
-			scope = strings.ToLower(strings.TrimSpace(w.Model.name()))
+		scope := strings.ToLower(strings.TrimSpace(w.Model.name()))
+		if len(scope) > 80 || !modelID.MatchString(scope) {
+			continue
 		}
-		if len(scope) <= 80 && modelName.MatchString(scope) {
-			b.fraction(scope, w)
+		// Preserve distinct limits without exposing unfamiliar upstream labels.
+		if !publicModelName.MatchString(scope) {
+			scope = "model-" + opaqueID("model", scope)[:12]
 		}
-	}
-	if b.base.Provider != "antigravity" {
-		return
+		b.fraction(scope, w)
 	}
 	groups := data.QuotaSummary.Groups
 	if len(groups) == 0 {

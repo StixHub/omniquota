@@ -18,11 +18,11 @@ import (
 const inventory = `{"files":[
  {"provider":"codex","auth_index":"one","account_type":"oauth","email":"private@example.invalid","path":"/private/example","id_token":{"chatgpt_account_id":"workspace-1"}},
  {"provider":"claude","auth_index":"two","account_type":"oauth","unavailable":true},
- {"provider":"gemini-cli","auth_index":"three","account_type":"oauth","project_id":"synthetic-project"},
+ {"provider":"unsupported","auth_index":"three","account_type":"oauth","project_id":"synthetic-project"},
  {"provider":"antigravity","auth_index":"four","account_type":"oauth"},
  {"provider":"codex","auth_index":"five","account_type":"api_key"},
  {"provider":"claude","auth_index":"six","account_type":"oauth","disabled":true},
- {"provider":"gemini","auth_index":"seven","account_type":"oauth","status":"disabled"},
+ {"provider":"claude","auth_index":"seven","account_type":"oauth","status":"disabled"},
  {"provider":"claude","auth_index":"eight","account_type":"oauth"},
  {"provider":"codex","auth_index":"eight","account_type":"oauth"},
  {"provider":"claude","auth_index":"nine","account_type":"oauth","disabled":"invalid"},
@@ -72,11 +72,6 @@ func TestProviders(t *testing.T) {
 				t.Error("invalid Claude request")
 			}
 			reply(w, `{"five_hour":{"utilization":0,"resets_at":"2031-01-03T02:00:00+02:00"},"seven_day":{"used_percentage":12},"seven_day_sonnet":{"utilization":null},"seven_day_opus":null,"limits":[{"kind":"weekly_scoped","percent":31,"scope":{"model":{"display_name":"Fable"}}}],"seven_day_fable":{"utilization":99}}`)
-		case "three":
-			if op.Method != "POST" || op.URL != "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" || op.Data != `{"project":"synthetic-project"}` {
-				t.Error("invalid Gemini request")
-			}
-			reply(w, `{"buckets":[{"modelId":"gemini-2.5-pro","remainingFraction":0.125,"resetTime":"2031-01-03T00:00:00Z"},{"modelId":"gemini-2.5-flash","remainingFraction":0},{"modelId":"gemini-private@example.invalid","remainingFraction":0.9}]}`)
 		case "four":
 			if op.Method != "GET" || op.URL != "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus" {
 				t.Error("invalid Antigravity request")
@@ -88,7 +83,7 @@ func TestProviders(t *testing.T) {
 	})
 	ctx := t.Context()
 	accounts, err := c.Discover(ctx)
-	if err != nil || len(accounts) != 4 {
+	if err != nil || len(accounts) != 3 {
 		t.Fatalf("discovery: %v %v", accounts, err)
 	}
 	again, err := c.Discover(ctx)
@@ -101,7 +96,7 @@ func TestProviders(t *testing.T) {
 		}
 	}
 	rows, err := c.Lookup(ctx, append(accounts, accounts[0], Account{accounts[0].ID, "codex"}))
-	if err != nil || len(rows) != 12 {
+	if err != nil || len(rows) != 10 {
 		t.Fatalf("lookup: %v %v", rows, err)
 	}
 	byWindow := map[string]quota.Reading{}
@@ -114,7 +109,6 @@ func TestProviders(t *testing.T) {
 	for key, want := range map[string]float64{
 		"codex/main/14400": 0, "codex/main/604800": 100, "codex/spark/18000": 56.5,
 		"claude/main/18000": 100, "claude/main/604800": 88, "claude/sonnet/604800": -1, "claude/fable/604800": 69,
-		"gemini/gemini-2.5-pro/0": 12.5, "gemini/gemini-2.5-flash/0": 0,
 		"antigravity/claude-sonnet-4-5/0": 50, "antigravity/main/86400": -1, "antigravity/pool-" + opaqueID("bucket", "private")[:12] + "/18000": 62.5,
 	} {
 		r, ok := byWindow[key]
@@ -126,15 +120,13 @@ func TestProviders(t *testing.T) {
 	if primary.Plan != "pro" || primary.Reset.Unix() != 2000000000 || secondary.Reset.Sub(secondary.Observed) != 900*time.Second {
 		t.Error("Codex reset or plan mismatch")
 	}
-	for _, key := range []string{"claude/main/18000", "gemini/gemini-2.5-pro/0"} {
-		if byWindow[key].Reset.Format(time.RFC3339) != "2031-01-03T00:00:00Z" {
-			t.Error("wrong UTC reset", key)
-		}
+	if byWindow["claude/main/18000"].Reset.Format(time.RFC3339) != "2031-01-03T00:00:00Z" {
+		t.Error("wrong UTC reset for Claude")
 	}
 }
 
 func TestIsolatedFailures(t *testing.T) {
-	c := fixture(t, func() string { return inventory }, func(w http.ResponseWriter, r *http.Request, op operation) {
+	c := fixture(t, func() string { return strings.Replace(inventory, "unsupported", "codex", 1) }, func(w http.ResponseWriter, r *http.Request, op operation) {
 		switch op.Index {
 		case "one":
 			<-r.Context().Done()
@@ -230,34 +222,34 @@ func TestSafeErrors(t *testing.T) {
 
 func TestAntigravityWireFormats(t *testing.T) {
 	for _, raw := range []string{
-		`{"buckets":[{"model":{"modelId":"gemini-4-carbon-high"},"remainingFraction":0.75,"resetTime":"2031-01-03T00:00:00Z"}]}`,
-		`{"buckets":[{"model":{"modelId":"gemini-4-carbon-high"},"remainingFraction":" 0.75 ","resetTime":"2031-01-03T00:00:00Z"}]}`,
-		`{"buckets":[{"model":{"model_id":"gemini-4-carbon-high"},"remaining_fraction":"0.75","reset_time":"2031-01-03T00:00:00Z"}]}`,
+		`{"buckets":[{"model":{"modelId":"example-4-carbon-high"},"remainingFraction":0.75,"resetTime":"2031-01-03T00:00:00Z"}]}`,
+		`{"buckets":[{"model":{"modelId":"example-4-carbon-high"},"remainingFraction":" 0.75 ","resetTime":"2031-01-03T00:00:00Z"}]}`,
+		`{"buckets":[{"model":{"model_id":"example-4-carbon-high"},"remaining_fraction":"0.75","reset_time":"2031-01-03T00:00:00Z"}]}`,
 	} {
 		b := batch{base: quota.Reading{Provider: "antigravity"}}
-		b.google([]byte(raw))
-		if len(b.rows) != 1 || b.rows[0].Scope != "gemini-4-carbon-high" || b.rows[0].Remaining == nil || *b.rows[0].Remaining != 75 || b.rows[0].Reset.Year() != 2031 {
+		b.antigravity([]byte(raw))
+		if len(b.rows) != 1 || b.rows[0].Scope != "model-"+opaqueID("model", "example-4-carbon-high")[:12] || b.rows[0].Remaining == nil || *b.rows[0].Remaining != 75 || b.rows[0].Reset.Year() != 2031 {
 			t.Errorf("lost model reading for %s", raw)
 		}
 	}
 	b := batch{base: quota.Reading{Provider: "antigravity"}}
-	b.google([]byte(`{"quota_summary":{"groups":[{"buckets":[{"remaining_fraction":"NaN"},{"bucket_id":"internal","remaining_fraction":"0","window":"7d"}]}]}}`))
+	b.antigravity([]byte(`{"quota_summary":{"groups":[{"buckets":[{"remaining_fraction":"NaN"},{"bucket_id":"internal","remaining_fraction":"0","window":"7d"}]}]}}`))
 	if len(b.rows) != 1 || b.rows[0].Remaining == nil || *b.rows[0].Remaining != 0 || b.rows[0].Seconds != 604800 || !strings.HasPrefix(b.rows[0].Scope, "pool-") {
 		t.Fatal("missing or malformed summary")
 	}
 }
 
 func TestUnknownValues(t *testing.T) {
-	b := batch{base: quota.Reading{Provider: "gemini"}}
-	b.google([]byte(`[
- {"modelId":"gemini-pro","remainingFraction":1.01,"resetTime":"unknown"},
- {"modelId":"gemini-flash","remainingFraction":"invalid"},
- {"modelId":"gemini-lite","remainingFraction":null},
- {"modelId":"gemini-4-pro","remainingFraction":1},
- {"modelId":"gemini-../../private","remainingFraction":1}
- ]`))
+	b := batch{base: quota.Reading{Provider: "antigravity"}}
+	b.antigravity([]byte(`{"buckets":[
+ {"model":{"modelId":"antigravity-pro"}, "remainingFraction":1.01,"resetTime":"unknown"},
+ {"model":{"modelId":"antigravity-flash"}, "remainingFraction":"invalid"},
+ {"model":{"modelId":"antigravity-lite"}, "remainingFraction":null},
+ {"model":{"modelId":"antigravity-4-pro"}, "remainingFraction":1},
+ {"model":{"modelId":"antigravity-../../private"}, "remainingFraction":1}
+ ]}`))
 	if len(b.rows) != 3 || b.rows[0].Remaining != nil || b.rows[1].Remaining != nil || !b.rows[0].Reset.IsZero() || *b.rows[2].Remaining != 100 {
-		t.Fatal("invalid Gemini fractions or scopes")
+		t.Fatal("invalid Antigravity fractions or scopes")
 	}
 	b = batch{}
 	b.codex([]byte(`{"plan_type":"private","spend_control":{"individual_limit":{"remaining_percent":0,"reset_at":2000000000}}}`))
@@ -271,17 +263,15 @@ func TestUnknownValues(t *testing.T) {
 	}
 }
 
-func TestMissingProjectAndInvalidWorkspace(t *testing.T) {
+func TestInvalidWorkspace(t *testing.T) {
 	c := fixture(t, func() string {
 		return `{"files":[
- {"provider":"gemini-cli","auth_index":"one","account_type":"oauth"},
- {"provider":"gemini-cli","auth_index":"two","account_type":"oauth","project_id":"$TOKEN$"},
  {"provider":"codex","auth_index":"three","account_type":"oauth","id_token":{"chatgpt_account_id":"invalid\r\nheader"}}
  ]}`
 	}, func(http.ResponseWriter, *http.Request, operation) { t.Error("unexpected provider call") })
 	accounts, err := c.Discover(t.Context())
-	if err != nil || len(accounts) != 3 {
-		t.Fatal("expected three accounts")
+	if err != nil || len(accounts) != 1 {
+		t.Fatal("expected one account")
 	}
 	rows, err := c.Lookup(t.Context(), accounts)
 	if err != nil || len(rows) != 0 {

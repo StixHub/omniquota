@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keep stdin attached to the terminal for the interactive setup.
 set -euo pipefail
-version=v0.1.0
+version=v0.2.0
 repo=https://github.com/StixHub/omniquota
 if [[ -e omniquota || -L omniquota ]]; then
   echo 'The omniquota path already exists. Run bash setup.sh inside your trusted checkout or start in an empty directory.' >&2

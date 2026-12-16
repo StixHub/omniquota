@@ -18,7 +18,7 @@ the profile `mode` and an `items` array. See the [aggregate example](examples/ag
 
 | Item field | Meaning |
 | --- | --- |
-| provider, scope | Provider ID (codex, claude, gemini, antigravity) and a provider-specific quota scope such as main, spark or a model ID |
+| provider, scope | Provider ID (codex, claude, antigravity) and a provider-specific quota scope such as main, spark or a model ID |
 | window_seconds | Integer duration. Zero means unknown, including the main placeholder for an account with no windows |
 | remaining_percent | Number from 0 to 100 or null when unavailable. Zero means exhausted |
 | state | fresh, stale or unavailable |

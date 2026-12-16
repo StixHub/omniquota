@@ -108,9 +108,7 @@ func (c *Client) inventory(ctx context.Context) (map[Account]credential, error) 
 			continue
 		}
 		switch f.Provider {
-		case "gemini-cli":
-			f.Provider = "gemini"
-		case "codex", "claude", "gemini", "antigravity":
+		case "codex", "claude", "antigravity":
 		default:
 			continue
 		}

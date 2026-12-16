@@ -155,7 +155,7 @@ func load(data []byte, discovery bool) (*Config, error) {
 		raw := env(a.SelectorEnv)
 		if f.SourceType == "cliproxyapi" {
 			switch a.Provider {
-			case "codex", "claude", "gemini", "antigravity":
+			case "codex", "claude", "antigravity":
 			default:
 				return nil, errors.New("invalid direct provider")
 			}

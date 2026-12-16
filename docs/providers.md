@@ -54,12 +54,11 @@ redirects. Quota readings come from the cache. Clients cannot supply a quota URL
 | --- | --- | --- |
 | Codex | GET `chatgpt.com/backend-api/wham/usage` | Main, code review and recognized Spark windows. Each uses its own `limit_window_seconds`. A reported individual monthly percentage can stand alone when both main windows are absent. |
 | Claude | GET `api.anthropic.com/api/oauth/usage` | Five-hour and seven-day utilization, including separate weekly Opus, Sonnet, Fable, Cowork and OAuth app limits when reported. |
-| Gemini | POST `cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` | One remaining fraction per recognized model ID. Requires a single project ID from the credential. Both `gemini-cli` and `gemini` map to `gemini`. |
-| Antigravity | GET `aicode.googleapis.com/v1alpha:fetchQuotaStatus` | Model buckets and enabled summary pools. Pool identifiers are hashed. Explicit window durations are preserved. Absolute amounts alone yield no percentage. |
+| Antigravity | GET `aicode.googleapis.com/v1alpha:fetchQuotaStatus` | Model buckets and enabled summary pools. Pool identifiers and unrecognized model families use stable hashed labels. Explicit window durations are preserved. Absolute amounts alone yield no percentage. |
 
 A zero percentage means exhausted. Missing or invalid values stay unknown.
 Codex uses Unix reset seconds, with a relative countdown as fallback.
-Claude and Google resets use RFC 3339. An unknown duration is zero, even
+Claude and Antigravity resets use RFC 3339. An unknown duration is zero, even
 when a reset time is available. The next reset alone cannot establish
 the full cycle length. Unknown model names and free-form descriptions
 are never promoted to main model quotas. Only recognized Codex plan names
@@ -82,7 +81,6 @@ See [API v1](api.md) for display and aggregation rules.
 | Codex via CLIProxyAPI v8.1.20 | Live weekly quota and proxy client authentication | Select the OAuth account returned by discovery. |
 | Codex via CPA Manager Plus v1.14.12 | Live snapshot and local integration tests | Match the workspace and member. |
 | Claude | Response fixtures | Subscriptions can expose different weekly sublimits. |
-| Gemini | Response fixtures | Include a project ID in the credential. |
 | Antigravity | Response fixtures | Use the personal AI Code endpoint. |
 
 Run `go test -race ./internal/direct` to exercise the provider fixtures.
@@ -92,10 +90,10 @@ provider dashboard before including that account in an aggregate.
 - The v8.1.20 route table and management handlers establish the inventory,
   relay and token substitution contracts. Home mode disables local management.
 - [Orca usage tracking](https://orca.dev/docs/agents/usage-tracking) and the
-  Orca Desktop 1.4.311 implementation informed the Codex, Claude and Gemini
+  Orca Desktop 1.4.311 implementation informed the Codex and Claude
   operations. Model-specific variants, including Spark and Claude weekly
-  sublimits, depend on the upstream response. The adapter does not infer a
-  fixed Gemini duration or turn credit balances into percentages.
+  sublimits, depend on the upstream response. The adapter does not convert
+  credit balances into percentages.
 - Antigravity uses the [CLIProxyAPI AI Code SDK reader](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.20/sdk/auth/antigravity_models.go)
   and accepts camelCase and snake_case fields with numeric or quoted
   fractions. Support for a given OAuth grant is

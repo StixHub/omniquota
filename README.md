@@ -45,7 +45,7 @@ OmniQuota polls selected OAuth accounts through CLIProxyAPI, caches the latest m
 | Aliases | Friendly account names and percentages. |
 | Detailed | Aliases and any explicitly enabled fields such as name, email or plan. |
 
-[Codex, Claude, Gemini and Antigravity](docs/providers.md) expose different limits. For existing CPA Manager Plus installations, [CPAMP mode](docs/configuration.md#keep-an-existing-cpamp-setup) reads Codex snapshots. Direct mode works without a manager.
+[Codex, Claude and Antigravity](docs/providers.md) expose different limits. For existing CPA Manager Plus installations, [CPAMP mode](docs/configuration.md#keep-an-existing-cpamp-setup) reads Codex snapshots. Direct mode works without a manager.
 
 ## Troubleshooting
 
