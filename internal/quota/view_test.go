@@ -69,6 +69,15 @@ func TestUnknownPlanAndModeRestrictions(t *testing.T) {
 	if View(p, []Reading{r, other}, now).Items[0].Remaining != nil {
 		t.Error("combined accounts without known plans")
 	}
+	r.Plan, other.Plan = "prolite", "prolite"
+	pair := View(p, []Reading{r, other}, now).Items[0]
+	if pair.Remaining == nil || *pair.Remaining != 60 || pair.Plan != "" {
+		t.Error("same-tier aggregate must be available without publishing the plan")
+	}
+	other.Plan = "pro"
+	if View(p, []Reading{r, other}, now).Items[0].Remaining != nil {
+		t.Error("combined different subscription tiers")
+	}
 	p.Mode = "anonymous"
 	p.Fields = []string{"plan", "status"}
 	r.Plan = "pro"

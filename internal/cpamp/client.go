@@ -142,7 +142,7 @@ func (c *Client) Lookup(ctx context.Context, targets []Target) ([]quota.Reading,
 				continue
 			}
 			switch w.Plan {
-			case "free", "go", "plus", "pro", "team", "business", "enterprise", "edu":
+			case "free", "go", "plus", "pro", "prolite", "team", "business", "enterprise", "edu":
 			default:
 				w.Plan = ""
 			}

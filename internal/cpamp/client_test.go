@@ -14,7 +14,7 @@ func TestLookup(t *testing.T) {
 		want        int
 		bad         bool
 	}{
-		{"weekly", `{"items":[{"provider":"codex","row_key":"one","account_key":"usage-account-history:3:codex-member:636F646578:64656D6F:614062","windows":[{"duration_seconds":604800,"model_scope_key":"codex_main","remaining_percent":0,"observed_at_ms":2000}]}]}`, 1, false},
+		{"weekly", `{"items":[{"provider":"codex","row_key":"one","account_key":"usage-account-history:3:codex-member:636F646578:64656D6F:614062","windows":[{"duration_seconds":604800,"model_scope_key":"codex_main","remaining_percent":0,"plan_type":"prolite","observed_at_ms":2000}]}]}`, 1, false},
 		{"empty", `{"items":[{"row_key":"one","account_key":"a","provider":"codex","windows":[]}]}`, 0, false},
 		{"duplicate", `{"items":[{"row_key":"one","account_key":"a","provider":"codex"},{"row_key":"one","account_key":"b","provider":"codex"}]}`, 0, true},
 		{"other", `{"items":[{"row_key":"two","account_key":"a","provider":"codex"}]}`, 0, true},
@@ -33,7 +33,7 @@ func TestLookup(t *testing.T) {
 			if (err != nil) != tc.bad || len(rows) != tc.want {
 				t.Fatal(err, len(rows))
 			}
-			if tc.want == 1 && (rows[0].Remaining == nil || *rows[0].Remaining != 0 || rows[0].Observed.Unix() != 2) {
+			if tc.want == 1 && (rows[0].Remaining == nil || *rows[0].Remaining != 0 || rows[0].Observed.Unix() != 2 || rows[0].Plan != "prolite") {
 				t.Fatal("wrong reading")
 			}
 		})
