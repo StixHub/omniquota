@@ -1,7 +1,7 @@
 # OmniQuota HTTP API v1
 
 Send `GET /v1/quota` with exactly one `Authorization: Bearer <quota-key>` header.
-The key fixes one profile on the server. See [configuration](configuration.md) for the optional shared CLIProxyAPI client profile. Query parameters have no effect.
+The key fixes one profile on the server. See [configuration](configuration.md) for the optional shared CLIProxyAPI client profile. Only `format=t3` changes the representation. Query parameters cannot change the profile.
 All responses carry `Cache-Control: no-store`. Clients should discard old data
 when the server or credentials change and on authorization failure.
 
@@ -13,12 +13,12 @@ when the server or credentials change and on authorization failure.
 | 405 | Method other than GET |
 | 503 | Cold cache, policy change, authentication service unavailable or encoding failure |
 
-Errors are plain text. A successful response contains integer `version: 1`,
+Errors are plain text. A successful default response contains integer `version: 1`,
 the profile `mode` and an `items` array. See the [aggregate example](examples/aggregate.json).
 
 | Item field | Meaning |
 | --- | --- |
-| provider, scope | Provider ID (codex, claude, antigravity) and a provider-specific quota scope such as main, spark or a model ID |
+| provider, scope | Provider ID (codex, claude, antigravity, opencode-go) and a provider-specific quota scope such as main, spark or a model ID |
 | window_seconds | Integer duration. Zero means unknown, including the main placeholder for an account with no windows |
 | remaining_percent | Number from 0 to 100 or null when unavailable. Zero means exhausted |
 | state | fresh, stale or unavailable |
@@ -61,3 +61,26 @@ show stale percentages. At a known reset, clients should show unavailable
 until the next measurement. An empty poll with no usable prior measurements yields unavailable
 items. A quota request never triggers a provider refresh. Optional proxy
 authentication checks the client API separately.
+
+## T3 Code
+
+In **Settings → Providers → Usage sources → Add source**, choose **HTTP quota
+source**. Enter the full URL `https://quota.example.org/v1/quota?format=t3`
+and a quota key in the bearer token field. Check **Usage → Limits**. Use
+the ordinary base URL in Orca. A reverse proxy must preserve the query string.
+
+The [T3 Code format](https://t3.codes/docs/usage) contains one account per
+provider in aggregate mode, or per provider and public label in individual
+modes. Only fresh windows appear. Each reports `usedPercent` (100 minus the
+remaining percentage) and, if allowed and known, `resetsAt`. An empty result
+returns HTTP 503. Monthly limits follow the billing cycle. Other named
+limits keep their scope in the label.
+
+An optional `t3` mapping on a profile selects the providers in this format.
+Omit the mapping to include all authorized providers without thread bindings.
+Each entry requires a public label. Set `provider_instance_id` to the exact
+instance ID on the T3 host to show its limits in thread details. This binds
+the entire instance, including any models it routes to other subscriptions.
+Omit the instance ID on mixed routes if this would be misleading.
+To avoid a duplicate native meter, omit that provider from the mapping.
+See [a profile with two providers](providers.md#opencode-go).

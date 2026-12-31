@@ -40,6 +40,7 @@ type account struct {
 	SelectorEnv                  string `yaml:"selector_env"`
 }
 type profile struct {
+	T3               map[string]quota.T3Binding `yaml:"t3"`
 	Mode, Method     string
 	Fields, Accounts []string
 	Labels           map[string]string
@@ -59,6 +60,7 @@ type file struct {
 	}
 }
 
+var goIndex = regexp.MustCompile(`^[a-f0-9]{16}$`)
 var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*$`)
 var token = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
@@ -156,6 +158,10 @@ func load(data []byte, discovery bool) (*Config, error) {
 		if f.SourceType == "cliproxyapi" {
 			switch a.Provider {
 			case "codex", "claude", "antigravity":
+			case "opencode-go":
+				if !goIndex.MatchString(raw) {
+					return nil, errors.New("expected OpenCode Go relay auth_index")
+				}
 			default:
 				return nil, errors.New("invalid direct provider")
 			}
@@ -262,6 +268,19 @@ func (f file) policy(s profile) (quota.Profile, bool) {
 		}
 		p.Accounts = append(p.Accounts, quota.Account{Weight: a.capacity, ID: id, Provider: a.Provider, Alias: a.Alias, Label: s.Labels[id], Name: a.Name, Email: a.Email})
 	}
+	for provider, b := range s.T3 {
+		found := false
+		for _, a := range p.Accounts {
+			if a.Provider == provider {
+				found = true
+				break
+			}
+		}
+		if !found || b.Label == "" || strings.TrimSpace(b.Label) != b.Label || strings.TrimSpace(b.Instance) != b.Instance {
+			return p, false
+		}
+	}
+	p.T3 = s.T3
 	return p, len(p.Accounts) > 0
 }
 

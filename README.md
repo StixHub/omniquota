@@ -4,7 +4,7 @@
 
 [![Checks](https://github.com/StixHub/omniquota/actions/workflows/ci.yml/badge.svg)](https://github.com/StixHub/omniquota/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/StixHub/omniquota)](https://github.com/StixHub/omniquota/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![GHCR](https://img.shields.io/badge/container-GHCR-2088ff)](https://github.com/StixHub/omniquota/pkgs/container/omniquota)
 
-**Show your CLIProxyAPI users how much subscription quota is left and when it resets.** Run OmniQuota alongside CLIProxyAPI v8, choose which accounts to share, and display the results in [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca) or any HTTP client.
+**Show your CLIProxyAPI users how much subscription quota is left and when it resets.** Run OmniQuota alongside CLIProxyAPI v8, choose which accounts to share, and display the results in [OmniQuota for Orca](https://github.com/StixHub/omniquota-orca), [T3 Code](docs/api.md#t3-code) or any HTTP client.
 
 If three people share one Codex subscription with 73% left this week, all three see the same 73%. This measures the subscription window. It does not track personal spending by API key or estimate how many prompts remain.
 
@@ -45,7 +45,7 @@ OmniQuota polls selected OAuth accounts through CLIProxyAPI, caches the latest m
 | Aliases | Friendly account names and percentages. |
 | Detailed | Aliases and any explicitly enabled fields such as name, email or plan. |
 
-[Codex, Claude and Antigravity](docs/providers.md) expose different limits. For existing CPA Manager Plus installations, [CPAMP mode](docs/configuration.md#keep-an-existing-cpamp-setup) reads Codex snapshots. Direct mode works without a manager.
+[Codex, Claude, Antigravity and OpenCode Go](docs/providers.md) expose different limits. For existing CPA Manager Plus installations, [CPAMP mode](docs/configuration.md#keep-an-existing-cpamp-setup) reads Codex snapshots. Direct mode works without a manager.
 
 ## Troubleshooting
 

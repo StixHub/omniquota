@@ -11,7 +11,12 @@ type Account struct {
 	ID, Provider, Alias, Label, Name, Email string
 	Weight                                  float64
 }
+type T3Binding struct {
+	Label    string
+	Instance string `yaml:"provider_instance_id"`
+}
 type Profile struct {
+	T3           map[string]T3Binding
 	Mode, Method string
 	Fields       []string
 	Accounts     []Account

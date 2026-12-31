@@ -27,6 +27,8 @@ func (c *Client) fetch(ctx context.Context, a Account, f credential) []quota.Rea
 	h := map[string]string{"Authorization": "Bearer $TOKEN$", "Accept": "application/json"}
 	op := operation{Index: f.Index, Method: "GET", Header: h}
 	switch a.Provider {
+	case "opencode-go":
+		op.URL = "https://opencode.ai/inference/go/v1/usage"
 	case "codex":
 		op.URL = "https://chatgpt.com/backend-api/wham/usage"
 		if id := f.Claims.Workspace; id != "" {
@@ -54,6 +56,8 @@ func (c *Client) fetch(ctx context.Context, a Account, f credential) []quota.Rea
 	b := batch{base: quota.Reading{ID: a.ID, Provider: a.Provider, Observed: observed}}
 	raw := []byte(reply.Body)
 	switch a.Provider {
+	case "opencode-go":
+		b.openCodeGo(raw)
 	case "codex":
 		b.codex(raw)
 	case "claude":
@@ -348,4 +352,32 @@ func (b *batch) fraction(scope string, w bucket) {
 		d = 7 * 24 * time.Hour
 	}
 	b.add(scope, int64(d/time.Second), remaining, reset)
+}
+
+// The monthly cycle follows the subscription, not a fixed number of days.
+func (b *batch) openCodeGo(raw []byte) {
+	var data struct{ Usage map[string]json.RawMessage }
+	if json.Unmarshal(raw, &data) != nil {
+		return
+	}
+	for _, w := range []struct {
+		name, scope string
+		seconds     int64
+	}{
+		{"rolling", "main", 18000}, {"weekly", "main", 604800}, {"monthly", "monthly", 0},
+	} {
+		var meter struct {
+			Percent  *float64
+			Status   string
+			ResetsAt time.Time
+		}
+		if json.Unmarshal(data.Usage[w.name], &meter) != nil || !meter.ResetsAt.After(b.base.Observed) || (meter.Status != "ok" && meter.Status != "rate-limited") {
+			continue
+		}
+		remaining := inverse(meter.Percent)
+		if remaining == nil || (meter.Status == "rate-limited" && *remaining != 0) {
+			continue
+		}
+		b.add(w.scope, w.seconds, remaining, meter.ResetsAt)
+	}
 }

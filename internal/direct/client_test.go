@@ -278,3 +278,40 @@ func TestInvalidWorkspace(t *testing.T) {
 		t.Fatal("unexpected readings")
 	}
 }
+
+func TestOpenCodeGoRelay(t *testing.T) {
+	const index = "0123456789abcdef"
+	goAccount := Account{ID: index, Provider: "opencode-go"}
+	c := fixture(t, func() string { return "bad OAuth inventory" }, func(w http.ResponseWriter, _ *http.Request, op operation) {
+		if op.Index != index || op.Method != "GET" || op.URL != "https://opencode.ai/inference/go/v1/usage" {
+			t.Error("wrong Go operation")
+		}
+		reply(w, `{"usage":{
+ "rolling":{"status":"ok","percent":0,"resetsAt":"2099-01-01T00:00:00Z"},
+ "weekly":{"status":"rate-limited","percent":100,"resetsAt":"2099-01-02T00:00:00Z"},
+ "monthly":{"status":"ok","percent":42,"resetsAt":"2099-01-31T00:00:00.000Z"},
+ "other":{"percent":10}}}`)
+	})
+	for _, targets := range [][]Account{{goAccount}, {goAccount, goAccount, {Provider: "codex", ID: "unknown"}}} {
+		rows, err := c.Lookup(t.Context(), targets)
+		if err != nil || len(rows) != 3 {
+			t.Fatalf("Go should work independently: %v %v", rows, err)
+		}
+		for i, r := range rows {
+			if r.ID != index || r.Provider != "opencode-go" || r.Seconds != []int64{18000, 604800, 0}[i] || r.Scope != []string{"main", "main", "monthly"}[i] || r.Remaining == nil || *r.Remaining != []float64{100, 0, 58}[i] || r.Reset.IsZero() {
+				t.Errorf("window %d: %+v", i, r)
+			}
+		}
+	}
+}
+func TestGoBadMeterIsIsolated(t *testing.T) {
+	var b batch
+	b.base.Observed = time.Now()
+	b.openCodeGo([]byte(`{"usage":{
+ "rolling":{"status":"ok","percent":130,"resetsAt":"2099-01-01T00:00:00Z"},
+ "weekly":{"status":"ok","percent":7,"resetsAt":"2099-01-01T00:00:00Z"},
+ "monthly":{"status":"ok","percent":0,"resetsAt":"bad"}}}`))
+	if len(b.rows) != 1 || b.rows[0].Seconds != 604800 || *b.rows[0].Remaining != 93 {
+		t.Fatal(b.rows)
+	}
+}

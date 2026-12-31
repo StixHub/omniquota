@@ -52,6 +52,7 @@ redirects. Quota readings come from the cache. Clients cannot supply a quota URL
 
 | Provider | Fixed upstream operation | Readings |
 | --- | --- | --- |
+| OpenCode Go | GET `opencode.ai/inference/go/v1/usage` | Five-hour, weekly and monthly subscription usage. See [setup](#opencode-go). |
 | Codex | GET `chatgpt.com/backend-api/wham/usage` | Main, code review and recognized Spark windows. Each uses its own `limit_window_seconds`. A reported individual monthly percentage can stand alone when both main windows are absent. |
 | Claude | GET `api.anthropic.com/api/oauth/usage` | Five-hour and seven-day utilization, including separate weekly Opus, Sonnet, Fable, Cowork and OAuth app limits when reported. |
 | Antigravity | GET `aicode.googleapis.com/v1alpha:fetchQuotaStatus` | Model buckets and enabled summary pools. Pool identifiers and unrecognized model families use stable hashed labels. Explicit window durations are preserved. Absolute amounts alone yield no percentage. |
@@ -100,3 +101,38 @@ provider dashboard before including that account in an aggregate.
   inferred. The adapter does not run the local Antigravity CLI, select a
   business endpoint or provision a quota project. Accounts requiring those
   steps may have no readings.
+
+## OpenCode Go
+
+Use the [OpenCode Go usage API](https://opencode.ai/docs/console/go/) through
+the v8 management relay. The proxy substitutes the key and returns subscription
+meters shared across models. A monthly reading has scope `monthly` and
+`window_seconds: 0` because billing cycles vary in length.
+
+Config-backed API keys are outside OAuth discovery. In the private CLIProxyAPI
+management interface, find the OpenCode Go entry under OpenAI compatibility.
+Verify its upstream URL and set `GO_INDEX` to that key's 16-character lowercase
+hexadecimal `auth_index`. Keep the actual key in the proxy. The index selects
+which credential the relay sends to OpenCode, so never use another provider's
+index. Recheck it after rotating keys or changing the upstream configuration.
+OmniQuota does not fetch the proxy's full configuration.
+
+For a direct installation with an existing Codex selector, use the following
+accounts and profile. Everyone with a valid client key sees both subscriptions.
+
+```yaml
+accounts:
+  first: {provider: codex, selector_env: CODEX_SELECTOR}
+  second: {provider: opencode-go, selector_env: GO_INDEX}
+profiles:
+  shared:
+    mode: aggregate
+    accounts: [first, second]
+    fields: [reset_at]
+    t3:
+      codex: {label: Codex, provider_instance_id: codex}
+      opencode-go: {label: OpenCode Go, provider_instance_id: opencode}
+cliproxyapi_client_profile: shared
+```
+
+See [T3 Code setup](api.md#t3-code) for the alternative HTTP format.

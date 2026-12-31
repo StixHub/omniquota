@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Serve T3 Code HTTP quota sources with optional per-profile provider labels and thread bindings.
+- Poll OpenCode Go through the CLIProxyAPI relay with a configured key index. The default response still works with Orca.
+
 ## 0.2.0
 
 - Direct polling now supports Codex, Claude and Antigravity. Before upgrading, remove unsupported providers and their account references from your configuration. Existing selectors for supported accounts stay valid.

@@ -135,9 +135,25 @@ func (c *Client) Discover(ctx context.Context) ([]Account, error) {
 
 // Lookup omits failed accounts so the snapshot store can age their previous readings.
 func (c *Client) Lookup(ctx context.Context, targets []Account) ([]quota.Reading, error) {
-	entries, err := c.inventory(ctx)
-	if err != nil {
-		return nil, err
+	// Config-backed Go keys do not appear in the OAuth inventory. Only
+	// the operator supplies their pinned relay indices, never an HTTP client.
+	entries := make(map[Account]credential)
+	needOAuth := len(targets) == 0
+	for _, a := range targets {
+		if a.Provider == "opencode-go" {
+			entries[a] = credential{Index: a.ID}
+		} else {
+			needOAuth = true
+		}
+	}
+	if needOAuth {
+		oauth, err := c.inventory(ctx)
+		if err != nil && len(entries) == 0 {
+			return nil, err
+		}
+		for a, f := range oauth {
+			entries[a] = f
+		}
 	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 4)
