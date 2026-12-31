@@ -1,7 +1,7 @@
 # OmniQuota HTTP API v1
 
 Send `GET /v1/quota` with exactly one `Authorization: Bearer <quota-key>` header.
-The key fixes one profile on the server. See [configuration](configuration.md) for the optional shared CLIProxyAPI client profile. Only `format=t3` changes the representation. Query parameters cannot change the profile.
+The key fixes one profile on the server. See [configuration](configuration.md) for the optional shared CLIProxyAPI client profile. Use `GET /v1/quota/t3` for T3 Code with the same authorization header. Query parameters have no effect.
 All responses carry `Cache-Control: no-store`. Clients should discard old data
 when the server or credentials change and on authorization failure.
 
@@ -65,9 +65,9 @@ authentication checks the client API separately.
 ## T3 Code
 
 In **Settings → Providers → Usage sources → Add source**, choose **HTTP quota
-source**. Enter the full URL `https://quota.example.org/v1/quota?format=t3`
+source**. Enter the full URL `https://quota.example.org/v1/quota/t3`
 and a quota key in the bearer token field. Check **Usage → Limits**. Use
-the ordinary base URL in Orca. A reverse proxy must preserve the query string.
+the ordinary base URL in Orca. Forward both exact paths through your reverse proxy.
 
 The [T3 Code format](https://t3.codes/docs/usage) contains one account per
 provider in aggregate mode, or per provider and public label in individual

@@ -19,7 +19,8 @@ type Handler struct {
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.URL.Path != "/v1/quota" {
+	isT3 := r.URL.Path == "/v1/quota/t3"
+	if !isT3 && r.URL.Path != "/v1/quota" {
 		http.NotFound(w, r)
 		return
 	}
@@ -54,7 +55,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	view := quota.View(profile, rows, time.Now())
 	var payload any = view
-	if r.URL.Query().Get("format") == "t3" {
+	if isT3 {
 		result := t3View(profile, view)
 		if len(result.Accounts) == 0 {
 			http.Error(w, "quota unavailable", http.StatusServiceUnavailable)

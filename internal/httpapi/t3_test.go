@@ -24,8 +24,8 @@ func TestT3MultipleProviders(t *testing.T) {
 		T3: map[string]quota.T3Binding{"codex": {Label: "Example", Instance: "codex"}, "opencode-go": {Label: "Go"}}}
 	key := sha256.Sum256([]byte("test"))
 	h := Handler{Cache: &Cache{ready: true, rows: rows}, Clients: map[[32]byte]quota.Profile{key: p}}
-	get := func(query, auth string, code int) string {
-		r := httptest.NewRequest("GET", "/v1/quota"+query, nil)
+	get := func(suffix, auth string, code int) string {
+		r := httptest.NewRequest("GET", "/v1/quota"+suffix, nil)
 		r.Header.Set("Authorization", "Bearer "+auth)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -35,7 +35,11 @@ func TestT3MultipleProviders(t *testing.T) {
 		}
 		return body
 	}
-	const q = "?format=t3"
+	const q = "/t3"
+	get("/t3/extra", "test", 404)
+	if !strings.Contains(get("?format=t3", "test", 200), `"items"`) {
+		t.Fatal("query changed the default response")
+	}
 	get(q, "bad", 401)
 	var v t3Response
 	raw := get(q, "test", 200)
