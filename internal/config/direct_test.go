@@ -38,3 +38,34 @@ cliproxyapi_client_profile: safe
 		}
 	}
 }
+
+func TestGoT3(t *testing.T) {
+	t.Setenv("MGMT", "management")
+	t.Setenv("GO_INDEX", "0123456789abcdef")
+	const data = `source_type: cliproxyapi
+source: http://127.0.0.1:8317
+panel_key_env: MGMT
+accounts:
+  go: {provider: opencode-go, selector_env: GO_INDEX}
+profiles:
+  shared:
+    mode: aggregate
+    accounts: [go]
+    t3:
+      opencode-go: {label: "Example · Go", provider_instance_id: opencode}
+cliproxyapi_client_profile: shared
+`
+	c, err := Load([]byte(data))
+	if err != nil || c.ClientProfile.T3["opencode-go"].Instance != "opencode" {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"codex: {label: Demo}", "opencode-go: {label: ' '}"} {
+		if _, err := Load([]byte(strings.Replace(data, `opencode-go: {label: "Example · Go", provider_instance_id: opencode}`, bad, 1))); err == nil {
+			t.Error("accepted invalid mapping")
+		}
+	}
+	t.Setenv("GO_INDEX", "not-a-relay-index")
+	if _, err := Load([]byte(data)); err == nil {
+		t.Error("invalid selector accepted")
+	}
+}
